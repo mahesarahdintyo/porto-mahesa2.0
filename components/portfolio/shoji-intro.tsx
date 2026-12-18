@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useRef } from "react"
+import React, { useState, useRef, useEffect } from "react"
 import { useHanakageTheme } from "./theme-provider"
 import { playZenSound } from "@/lib/sound"
 
@@ -74,16 +74,13 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
     ? {
         badge: "YAMAZAKI DOMAIN ・ 山崎白鬼門",
         title: "SHIRO ONI — THE YAMAZAKI GATE",
-        quote: "“Sever the seal to enter the domain.”",
-        buttonText: "SEVER THE SEAL",
-        kanji: "斬",
+        quote: "“Click the sacred seal or swipe across to enter the domain.”",
         doorBorder: "#5c4d6e",
         doorBg:
           "radial-gradient(ellipse at 95% 50%, #1d1726 0%, #0d0a12 65%, #060408 100%)",
         doorBgRight:
           "radial-gradient(ellipse at 5% 50%, #1d1726 0%, #0d0a12 65%, #060408 100%)",
         accentColor: "#c8b8ff",
-        glowAura: "rgba(200, 184, 255, 0.42)",
         trailColor: "#c8b8ff",
         tanzakuLeft: "山崎白鬼門",
         tanzakuRight: "修羅の領域",
@@ -95,16 +92,13 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
     : {
         badge: "SPRING SANCTUARY ・ 桜花神門",
         title: "HANAKAGE — THE BLOSSOM GATE",
-        quote: "“Unsheathe the blade to enter the spring sanctuary.”",
-        buttonText: "SLICE TO ENTER",
-        kanji: "開",
+        quote: "“Touch the sacred blossom seal to part the spring gate.”",
         doorBorder: "#8e2b20",
         doorBg:
           "radial-gradient(ellipse at 95% 50%, #fdf7ee 0%, #efe0ca 65%, #dec6a7 100%)",
         doorBgRight:
           "radial-gradient(ellipse at 5% 50%, #fdf7ee 0%, #efe0ca 65%, #dec6a7 100%)",
         accentColor: "#b23a2e",
-        glowAura: "rgba(178, 58, 46, 0.35)",
         trailColor: "#b23a2e",
         tanzakuLeft: "春光神門開",
         tanzakuRight: "一期一会庭",
@@ -151,52 +145,30 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
         })
       }}
     >
-      {/* ── Background Ambiance: Sakura Petals (Light) vs Rain & Embers (Dark) ── */}
+      {/* ── Background Ambiance: Distant Rain (Dark) vs Soft Sun Warmth (Light) ── */}
       <div
-        className="absolute inset-0 pointer-events-none z-10 overflow-hidden opacity-55 transition-transform duration-700 ease-out"
+        className="absolute inset-0 pointer-events-none z-10 overflow-hidden opacity-45 transition-transform duration-700 ease-out"
         style={{
           transform: `translate(${mousePos.x * 6}px, ${mousePos.y * 4}px)`,
         }}
       >
         {isDark ? (
-          <>
-            <div
-              className="absolute inset-0"
-              style={{
-                backgroundImage:
-                  "repeating-linear-gradient(105deg, transparent 0, transparent 48px, rgba(255,255,255,0.035) 48px, rgba(255,255,255,0.035) 49px)",
-                animation: "hanakage-rain 0.75s linear infinite",
-              }}
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                backgroundImage:
-                  "radial-gradient(circle at 25% 35%, rgba(255,100,50,0.18) 1.5px, transparent 2.5px), radial-gradient(circle at 75% 65%, rgba(200,180,255,0.15) 1.5px, transparent 2.5px)",
-                backgroundSize: "180px 180px",
-                animation: "hanakage-ash 4s ease-in-out infinite alternate",
-              }}
-            />
-          </>
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(105deg, transparent 0, transparent 54px, rgba(200,184,255,0.03) 54px, rgba(200,184,255,0.03) 55px)",
+              animation: "hanakage-rain 0.85s linear infinite",
+            }}
+          />
         ) : (
-          <>
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  "radial-gradient(ellipse at 50% 35%, rgba(255, 238, 206, 0.55) 0%, transparent 70%)",
-              }}
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                backgroundImage:
-                  "radial-gradient(ellipse at 30% 40%, rgba(255, 182, 193, 0.35) 2.5px, transparent 4px), radial-gradient(ellipse at 70% 60%, rgba(255, 192, 203, 0.3) 2px, transparent 3.5px)",
-                backgroundSize: "140px 140px",
-                animation: "hanakage-ash 5s ease-in-out infinite alternate",
-              }}
-            />
-          </>
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse at 50% 35%, rgba(255, 238, 206, 0.55) 0%, transparent 70%)",
+            }}
+          />
         )}
       </div>
 
@@ -231,6 +203,9 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
               : "inset -10px 0 26px rgba(105,65,38,0.18), inset -2px 0 0 rgba(212,175,95,0.35)",
         }}
       >
+        {/* Living Shadow Play behind translucent Left Washi Shoji Paper */}
+        <ShojiPaperShadowPlay side="left" isDark={isDark} mousePos={mousePos} />
+
         {/* 3D Beveled Kumiko Geometric Lattice with Parallax Depth */}
         <div
           className="absolute inset-0 opacity-45 transition-transform duration-500 ease-out pointer-events-none"
@@ -321,6 +296,9 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
               : "inset 10px 0 26px rgba(105,65,38,0.18), inset 2px 0 0 rgba(212,175,95,0.35)",
         }}
       >
+        {/* Living Shadow Play behind translucent Right Washi Shoji Paper */}
+        <ShojiPaperShadowPlay side="right" isDark={isDark} mousePos={mousePos} />
+
         {/* 3D Beveled Kumiko Geometric Lattice with Parallax Depth */}
         <div
           className="absolute inset-0 opacity-45 transition-transform duration-500 ease-out pointer-events-none"
@@ -414,14 +392,16 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
           }}
           title={isDark ? "Slash the seal to enter" : "Buka gerbang / Tebas segel"}
         >
-          {/* Ambient 3D Halo & Rotating Sumi-e Ensō Aura */}
+          {/* Ambient Breathing Aura & Rotating Sumi-e Ensō on hover */}
           <div
-            className="absolute inset-4 rounded-full pointer-events-none transition-all duration-500"
+            className={`absolute inset-4 rounded-full pointer-events-none transition-all duration-500 ${
+              centerArtifactHovered ? "" : "hanakage-shoji-seal"
+            }`}
             style={{
               background: isDark
-                ? `radial-gradient(circle, ${centerArtifactHovered ? "rgba(200,184,255,0.28)" : "rgba(150,130,220,0.12)"} 0%, transparent 68%)`
-                : `radial-gradient(circle, ${centerArtifactHovered ? "rgba(232,137,159,0.38)" : "rgba(212,163,95,0.18)"} 0%, transparent 68%)`,
-              transform: centerArtifactHovered ? "scale(1.12)" : "scale(1)",
+                ? `radial-gradient(circle, ${centerArtifactHovered ? "rgba(200,184,255,0.34)" : "rgba(150,130,220,0.18)"} 0%, transparent 68%)`
+                : `radial-gradient(circle, ${centerArtifactHovered ? "rgba(232,137,159,0.42)" : "rgba(212,163,95,0.24)"} 0%, transparent 68%)`,
+              transform: centerArtifactHovered ? "scale(1.15)" : "scale(1)",
             }}
           />
 
@@ -462,12 +442,12 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
         </div>
       )}
 
-      {/* ── ATMOSPHERIC INTERACTIVE 3D FLOATING PARTICLES (Sakura Petals / Spirit Wisps) ── */}
+      {/* ── LIVING ATMOSPHERE CANVAS: Komorebi Sun-Dust (Light) vs Moonlit Mist Motes (Dark) ── */}
       {!opened && (
-        <InteractiveFloatingParticles isDark={isDark} mousePos={mousePos} />
+        <ShojiLivingAtmosphere isDark={isDark} mousePos={mousePos} />
       )}
 
-      {/* ── FOREGROUND OVERLAY: TITLE, QUOTE & INTERACTIVE BUTTON ── */}
+      {/* ── FOREGROUND OVERLAY: TITLE & CLICK-SEAL PROMPT (Button removed per design) ── */}
       {!opened && (
         <div
           className="absolute inset-0 z-30 flex flex-col items-center justify-between py-8 sm:py-12 px-4 pointer-events-none transition-all duration-300"
@@ -510,8 +490,8 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
             </h1>
           </div>
 
-          {/* Bottom Interactive Slash Prompt & Quote */}
-          <div className="flex flex-col items-center gap-2.5 pb-1 text-center max-w-md pointer-events-auto">
+          {/* Bottom Quote & Click-Center-Seal Hint */}
+          <div className="flex flex-col items-center gap-2 pb-2 text-center max-w-md pointer-events-none">
             <p
               className="text-xs sm:text-sm font-serif italic tracking-wide drop-shadow px-4"
               style={{ color: isDark ? "#d4ccdf" : "#5a453e", opacity: 0.92 }}
@@ -519,37 +499,11 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
               {modeData.quote}
             </p>
 
-            {/* Glowing Katana Slash Trigger Button with 3D Tactile Bevel */}
-            <button
-              onClick={triggerSlash}
-              className="group pointer-events-auto relative px-7 py-2.5 rounded-xl border flex items-center gap-3 text-xs font-mono font-bold tracking-widest uppercase transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
-              style={{
-                borderColor: isHovered
-                  ? modeData.accentColor
-                  : isDark
-                    ? "rgba(200,184,255,0.38)"
-                    : "rgba(178,58,46,0.38)",
-                background: isDark
-                  ? "linear-gradient(180deg, rgba(32,25,44,0.95) 0%, rgba(16,12,22,0.96) 100%)"
-                  : "linear-gradient(180deg, rgba(255,252,246,0.96) 0%, rgba(244,228,206,0.95) 100%)",
-                color: isDark ? "#e4dcff" : "#8e2b20",
-                boxShadow: isHovered
-                  ? `0 8px 28px ${modeData.glowAura}, inset 0 1px 0 rgba(255,255,255,0.22)`
-                  : isDark
-                    ? "0 6px 20px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12)"
-                    : "0 6px 18px rgba(70,35,15,0.2), inset 0 1px 0 rgba(255,255,255,0.85)",
-              }}
-            >
-              <span className="font-serif text-base font-bold">{modeData.kanji}</span>
-              <span>{modeData.buttonText}</span>
-              <span className="font-serif text-base font-bold">{modeData.kanji}</span>
-            </button>
-
             <span
-              className="text-[10px] font-mono tracking-wider uppercase opacity-65"
-              style={{ color: isDark ? "#a79cb5" : "#7c6861" }}
+              className="text-[10px] font-mono tracking-widest uppercase opacity-70"
+              style={{ color: isDark ? "#c8b8ff" : "#8e2b20" }}
             >
-              ✦ Swipe / drag across screen or click button to slash ✦
+              ✦ Click center seal or swipe across screen ✦
             </span>
           </div>
         </div>
@@ -987,114 +941,273 @@ function InteractiveTanzaku({
 }
 
 /**
- * Interactive 3D Floating Particles (Sakura Petals or Onibi Spirit Flames)
- * Reacts to mouse movement and clicks.
+ * Living Shadow Play cast onto the back of the translucent washi Shoji paper:
+ * - Hanami: Komorebi diagonal sunbeams, swaying sakura branches & fluttering butterflies.
+ * - Yūrei: Moonlit glow, distant thunder illumination, swaying gnarled pine branches & drifting mist.
  */
-function InteractiveFloatingParticles({
+function ShojiPaperShadowPlay({
+  side,
+  isDark,
+  mousePos,
+}: {
+  side: "left" | "right"
+  isDark: boolean
+  mousePos: { x: number; y: number }
+}) {
+  const isLeft = side === "left"
+  const shadowColor = isDark ? "rgba(4, 2, 8, 0.72)" : "rgba(72, 46, 36, 0.24)"
+
+  return (
+    <div
+      className="absolute inset-0 pointer-events-none overflow-hidden"
+      style={{
+        transform: `translate(${mousePos.x * -6}px, ${mousePos.y * -4}px)`,
+        transition: "transform 0.5s ease-out",
+      }}
+      aria-hidden="true"
+    >
+      {isDark ? (
+        <>
+          {/* Moonlight glow diffusing through upper washi paper */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isLeft
+                ? "radial-gradient(ellipse 75% 55% at 78% 22%, rgba(168, 148, 224, 0.16) 0%, transparent 70%)"
+                : "radial-gradient(ellipse 75% 55% at 22% 22%, rgba(168, 148, 224, 0.16) 0%, transparent 70%)",
+            }}
+          />
+
+          {/* Periodic distant thunder flash illuminating paper & silhouettes */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isLeft
+                ? "radial-gradient(circle at 60% 25%, rgba(215, 204, 255, 0.65) 0%, rgba(140, 120, 210, 0.18) 55%, transparent 80%)"
+                : "radial-gradient(circle at 40% 25%, rgba(215, 204, 255, 0.65) 0%, rgba(140, 120, 210, 0.18) 55%, transparent 80%)",
+              animation: "hanakage-shoji-thunder 13s ease-in-out infinite",
+              animationDelay: isLeft ? "0s" : "0.08s",
+            }}
+          />
+
+          {/* Swaying gnarled pine / withered branch shadow behind Shoji */}
+          <svg
+            viewBox="0 0 360 520"
+            className="absolute top-0 w-[85%] h-[78%] opacity-85"
+            style={{
+              left: isLeft ? "-6%" : "auto",
+              right: !isLeft ? "-6%" : "auto",
+              transformOrigin: isLeft ? "top left" : "top right",
+              transform: isLeft ? "scaleX(1)" : "scaleX(-1)",
+              filter: "blur(3.5px)",
+              animation: `hanakage-branch-sway ${isLeft ? "9s" : "10.5s"} ease-in-out infinite`,
+            }}
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M -10,45 Q 95,88 180,68 T 325,112 M 85,72 Q 145,128 210,165 M 165,70 Q 215,35 275,28 M 115,108 Q 75,165 40,210"
+              stroke={shadowColor}
+              strokeWidth="12"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path
+              d="M 180,68 Q 225,110 278,136 M 210,165 Q 245,180 282,175 M 40,210 Q 75,245 110,275"
+              stroke={shadowColor}
+              strokeWidth="6"
+              strokeLinecap="round"
+              fill="none"
+            />
+          </svg>
+
+          {/* Drifting nocturnal mist shadow ribbons across lower paper */}
+          <div
+            className="absolute -left-10 -right-10 bottom-0 h-[42%]"
+            style={{
+              background:
+                "radial-gradient(ellipse 60% 45% at 35% 80%, rgba(180, 165, 230, 0.12) 0%, transparent 70%), radial-gradient(ellipse 55% 40% at 75% 85%, rgba(145, 130, 200, 0.10) 0%, transparent 70%)",
+              filter: "blur(12px)",
+              animation: `hanakage-mist-flow ${isLeft ? "11s" : "13s"} ease-in-out infinite`,
+            }}
+          />
+        </>
+      ) : (
+        <>
+          {/* Warm Komorebi diagonal sunbeams filtering through Shoji paper */}
+          <div
+            className="absolute -inset-12"
+            style={{
+              background: isLeft
+                ? "linear-gradient(128deg, rgba(255, 244, 210, 0.52) 8%, rgba(255, 235, 190, 0.12) 32%, rgba(255, 246, 218, 0.38) 54%, transparent 78%)"
+                : "linear-gradient(128deg, transparent 14%, rgba(255, 246, 218, 0.35) 38%, rgba(255, 235, 190, 0.1) 58%, rgba(255, 244, 210, 0.45) 84%)",
+              filter: "blur(10px)",
+              animation: `hanakage-komorebi-sway ${isLeft ? "8.5s" : "9.8s"} ease-in-out infinite`,
+            }}
+          />
+
+          {/* Swaying sakura branch & blossom shadow behind Shoji */}
+          <svg
+            viewBox="0 0 360 520"
+            className="absolute top-0 w-[85%] h-[78%]"
+            style={{
+              left: isLeft ? "-4%" : "auto",
+              right: !isLeft ? "-4%" : "auto",
+              transformOrigin: isLeft ? "top left" : "top right",
+              transform: isLeft ? "scaleX(1)" : "scaleX(-1)",
+              filter: "blur(3px)",
+              animation: `hanakage-branch-sway ${isLeft ? "8s" : "9.5s"} ease-in-out infinite`,
+            }}
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M -10,60 Q 100,98 185,78 T 315,120 M 105,86 Q 155,135 208,172 M 178,80 Q 225,45 275,38"
+              stroke={shadowColor}
+              strokeWidth="10"
+              strokeLinecap="round"
+              fill="none"
+            />
+            {/* Soft blossom cluster silhouettes */}
+            <circle cx="115" cy="72" r="14" fill={shadowColor} />
+            <circle cx="142" cy="84" r="11" fill={shadowColor} />
+            <circle cx="218" cy="48" r="15" fill={shadowColor} />
+            <circle cx="254" cy="42" r="12" fill={shadowColor} />
+            <circle cx="298" cy="112" r="13" fill={shadowColor} />
+            <circle cx="195" cy="166" r="12" fill={shadowColor} />
+          </svg>
+
+          {/* Animated fluttering butterfly silhouette behind translucent paper */}
+          <div
+            className="absolute w-7 h-7 sm:w-9 sm:h-9"
+            style={{
+              top: isLeft ? "36%" : "58%",
+              left: "12%",
+              filter: "blur(1.8px)",
+              animation: isLeft
+                ? "hanakage-butterfly-flight-a 14s ease-in-out infinite"
+                : "hanakage-butterfly-flight-b 16s ease-in-out 2.5s infinite",
+            }}
+          >
+            <svg
+              viewBox="0 0 32 32"
+              className="w-full h-full"
+              style={{
+                animation: "hanakage-wing-flap 0.42s ease-in-out infinite",
+              }}
+            >
+              <path
+                d="M16 15 C11 7, 3 6, 4 14 C5 19, 11 19, 15 17 C10 20, 7 26, 12 27 C15 27, 16 22, 16 19 C16 22, 17 27, 20 27 C25 26, 22 20, 17 17 C21 19, 27 19, 28 14 C29 6, 21 7, 16 15 Z"
+                fill="rgba(76, 44, 34, 0.55)"
+              />
+            </svg>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Living Canvas 2D Atmosphere:
+ * - Hanami: Floating Komorebi golden sunlight dust motes drifting in natural air currents.
+ * - Yūrei: Drifting silver-violet nocturnal mist motes reacting gently to cursor breeze.
+ */
+function ShojiLivingAtmosphere({
   isDark,
   mousePos,
 }: {
   isDark: boolean
   mousePos: { x: number; y: number }
 }) {
-  const petals = [
-    { id: 1, top: "18%", left: "20%", dur: "7s", scale: 0.9 },
-    { id: 2, top: "25%", right: "22%", dur: "8s", scale: 1.1 },
-    { id: 3, top: "65%", left: "15%", dur: "6.5s", scale: 0.85 },
-    { id: 4, top: "70%", right: "25%", dur: "7.5s", scale: 1.05 },
-    { id: 5, top: "42%", left: "28%", dur: "9s", scale: 0.95 },
-    { id: 6, top: "35%", right: "32%", dur: "7.2s", scale: 0.9 },
-  ]
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const mouseRef = useRef(mousePos)
+  mouseRef.current = mousePos
 
-  const wisps = [
-    { id: 1, top: "30%", left: "16%", dur: "4.8s", size: "w-10 h-10 sm:w-12 sm:h-12", px: 26, py: 20 },
-    { id: 2, top: "38%", right: "18%", dur: "5.4s", size: "w-9 h-9 sm:w-11 sm:h-11", px: -22, py: -16 },
-    { id: 3, top: "66%", left: "25%", dur: "6.1s", size: "w-8 h-8 sm:w-10 sm:h-10", px: 18, py: -14 },
-    { id: 4, top: "64%", right: "26%", dur: "5.0s", size: "w-8 h-8 sm:w-10 sm:h-10", px: -16, py: 18 },
-  ]
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
 
-  const [poppedIds, setPoppedIds] = useState<number[]>([])
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (reducedMotion) return
 
-  const handleParticleClick = (id: number, e: React.MouseEvent) => {
-    e.stopPropagation()
-    playZenSound("bamboo", isDark)
-    setPoppedIds((prev) => [...prev, id])
-    setTimeout(() => {
-      setPoppedIds((prev) => prev.filter((p) => p !== id))
-    }, 2000)
-  }
+    let width = window.innerWidth
+    let height = window.innerHeight
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+
+    const resize = () => {
+      width = window.innerWidth
+      height = window.innerHeight
+      canvas.width = width * dpr
+      canvas.height = height * dpr
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    resize()
+    window.addEventListener("resize", resize)
+
+    const count = width < 640 ? 28 : 48
+    const motes = Array.from({ length: count }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 1.2 + Math.random() * (isDark ? 2.4 : 2.8),
+      vx: (Math.random() - 0.5) * 0.28,
+      vy: isDark ? -(0.12 + Math.random() * 0.24) : 0.08 + Math.random() * 0.22,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.008 + Math.random() * 0.012,
+      alpha: 0.25 + Math.random() * 0.45,
+    }))
+
+    let rafId = 0
+    const render = () => {
+      ctx.clearRect(0, 0, width, height)
+      const mx = mouseRef.current.x
+      const my = mouseRef.current.y
+
+      for (const m of motes) {
+        m.phase += m.speed
+        m.x += m.vx + Math.sin(m.phase) * 0.25 + mx * 0.35
+        m.y += m.vy + Math.cos(m.phase * 0.8) * 0.14 + my * 0.2
+
+        if (m.x < -12) m.x = width + 12
+        if (m.x > width + 12) m.x = -12
+        if (m.y < -12) m.y = height + 12
+        if (m.y > height + 12) m.y = -12
+
+        const pulse = 0.65 + 0.35 * Math.sin(m.phase * 1.4)
+        const a = m.alpha * pulse
+
+        const grad = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 3.2)
+        if (isDark) {
+          grad.addColorStop(0, `rgba(216, 200, 255, ${a})`)
+          grad.addColorStop(0.5, `rgba(165, 145, 225, ${a * 0.35})`)
+          grad.addColorStop(1, "rgba(165, 145, 225, 0)")
+        } else {
+          grad.addColorStop(0, `rgba(255, 245, 210, ${a})`)
+          grad.addColorStop(0.5, `rgba(255, 214, 140, ${a * 0.4})`)
+          grad.addColorStop(1, "rgba(255, 214, 140, 0)")
+        }
+
+        ctx.fillStyle = grad
+        ctx.beginPath()
+        ctx.arc(m.x, m.y, m.r * 3.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      rafId = requestAnimationFrame(render)
+    }
+
+    rafId = requestAnimationFrame(render)
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener("resize", resize)
+    }
+  }, [isDark])
 
   return (
-    <div className="absolute inset-0 pointer-events-none z-24 overflow-hidden">
-      {isDark ? (
-        <>
-          {/* 3D Interactive Onibi Spirit Flame Wisps */}
-          {wisps.map((wisp) => (
-            <div
-              key={wisp.id}
-              className={`absolute ${wisp.size} cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125`}
-              style={{
-                top: wisp.top,
-                left: wisp.left,
-                right: wisp.right,
-                transform: `translate(${mousePos.x * wisp.px}px, ${mousePos.y * wisp.py}px)`,
-              }}
-              onClick={(e) => {
-                e.stopPropagation()
-                playZenSound("flame", true)
-              }}
-              title="Onibi Spirit Wisp"
-            >
-              <img
-                src="/images/gate/onibi-wisp.png"
-                alt="Onibi Spirit Wisp"
-                draggable={false}
-                className="w-full h-full object-contain select-none pointer-events-none mix-blend-screen"
-                style={{
-                  animation: `hanakage-intro-wisp ${wisp.dur} ease-in-out infinite`,
-                  filter: "drop-shadow(0 0 12px rgba(200, 184, 255, 0.7))",
-                }}
-              />
-            </div>
-          ))}
-        </>
-      ) : (
-        <>
-          {/* 3D Interactive Drifting Sakura Petals */}
-          {petals.map((petal) => {
-            const isPopped = poppedIds.includes(petal.id)
-            if (isPopped) return null
-
-            return (
-              <div
-                key={petal.id}
-                className="absolute cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-150 active:scale-125"
-                style={{
-                  top: petal.top,
-                  left: petal.left,
-                  right: petal.right,
-                  transform: `scale(${petal.scale}) translate(${
-                    mousePos.x * 30
-                  }px, ${mousePos.y * 25}px)`,
-                }}
-                onClick={(e) => handleParticleClick(petal.id, e)}
-                title="Sakura Petal - Click to pop"
-              >
-                <img
-                  src="/images/gate/sakura-petal.png"
-                  alt="Sakura Petal"
-                  draggable={false}
-                  className="w-6 h-6 sm:w-7 sm:h-7 object-contain select-none pointer-events-none"
-                  style={{
-                    animation: `hanakage-intro-petal ${petal.dur} ease-in-out infinite`,
-                    filter: "drop-shadow(0 4px 6px rgba(130, 50, 65, 0.25))",
-                  }}
-                />
-              </div>
-            )
-          })}
-        </>
-      )}
-    </div>
+    <canvas
+      ref={canvasRef}
+      className="absolute inset-0 w-full h-full pointer-events-none z-24"
+      aria-hidden="true"
+    />
   )
 }
