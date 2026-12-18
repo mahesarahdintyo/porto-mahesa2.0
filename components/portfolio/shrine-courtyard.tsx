@@ -268,25 +268,20 @@ function CourtyardAmbientParticles({
   return (
     <div className="absolute inset-0 pointer-events-none z-[15] overflow-hidden">
       {isDark ? (
-        /* ── Dark: Interactive Onibi Spirit Wisps ── */
+        /* ── Dark: Interactive 3D Onibi Spirit Wisps ── */
         <>
           {[
-            { left: "14%", top: "32%", size: 14, dur: "4.5s", delay: "0s",   driftMul: 22, color: "#c8b8ff", glow: "rgba(200,184,255,0.85)" },
-            { left: "78%", top: "26%", size: 11, dur: "5.2s", delay: "1.2s", driftMul: -18, color: "#a78bfa", glow: "rgba(167,139,250,0.8)" },
-            { left: "22%", top: "68%", size: 10, dur: "6.0s", delay: "0.6s", driftMul: 15,  color: "#818cf8", glow: "rgba(129,140,248,0.75)" },
-            { left: "82%", top: "62%", size: 13, dur: "4.8s", delay: "2.0s", driftMul: -20, color: "#c8b8ff", glow: "rgba(200,184,255,0.8)" },
+            { left: "14%", top: "30%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.5s", delay: "0s",   driftMul: 22 },
+            { left: "78%", top: "24%", size: "w-8 h-8 sm:w-10 sm:h-10", dur: "5.2s", delay: "1.2s", driftMul: -18 },
+            { left: "22%", top: "67%", size: "w-8 h-8 sm:w-9 sm:h-9",  dur: "6.0s", delay: "0.6s", driftMul: 15 },
+            { left: "82%", top: "61%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.8s", delay: "2.0s", driftMul: -20 },
           ].map((wisp, i) => (
             <div
               key={i}
-              className="absolute rounded-full cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-150 active:scale-125"
+              className={`absolute ${wisp.size} cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125 active:scale-110`}
               style={{
                 left: wisp.left,
                 top: wisp.top,
-                width: wisp.size,
-                height: wisp.size,
-                background: wisp.color,
-                boxShadow: `0 0 18px ${wisp.glow}`,
-                filter: "blur(1.5px)",
                 transform: `translate(${mouseOffset.x * wisp.driftMul * 0.05}px, ${mouseOffset.y * wisp.driftMul * 0.04}px)`,
                 animation: `hanakage-courtyard-wisp ${wisp.dur} ease-in-out ${wisp.delay} infinite`,
               }}
@@ -295,11 +290,21 @@ function CourtyardAmbientParticles({
                 playZenSound("flame", true)
               }}
               title="Onibi Spirit Wisp"
-            />
+            >
+              <img
+                src="/images/gate/onibi-wisp.png"
+                alt="Onibi Spirit Wisp"
+                draggable={false}
+                className="w-full h-full object-contain select-none pointer-events-none mix-blend-screen"
+                style={{
+                  filter: "drop-shadow(0 0 12px rgba(200,184,255,0.72))",
+                }}
+              />
+            </div>
           ))}
         </>
       ) : (
-        /* ── Light: Interactive Drifting Sakura Petals ── */
+        /* ── Light: Interactive 3D Drifting Sakura Petals ── */
         <>
           {petals.map((petal) => {
             if (poppedIds.includes(petal.id)) return null
@@ -311,7 +316,7 @@ function CourtyardAmbientParticles({
             return (
               <div
                 key={petal.id}
-                className="absolute cursor-pointer pointer-events-auto opacity-80 hover:opacity-100 hover:scale-150 active:scale-125 transition-transform duration-200"
+                className="absolute cursor-pointer pointer-events-auto opacity-90 hover:opacity-100 hover:scale-150 active:scale-125 transition-transform duration-200"
                 style={{
                   ...pos,
                   transform: `scale(${petal.scale}) translate(${mouseOffset.x * 0.55}px, ${mouseOffset.y * 0.45}px)`,
@@ -320,9 +325,15 @@ function CourtyardAmbientParticles({
                 onClick={(e) => handlePop(petal.id, e)}
                 title="Sakura petal – click to pop"
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffb7c5">
-                  <path d="M12 2C10 6 6 8 6 12C6 16 9 19 12 22C15 19 18 16 18 12C18 8 14 6 12 2Z" />
-                </svg>
+                <img
+                  src="/images/gate/sakura-petal.png"
+                  alt="Sakura petal"
+                  draggable={false}
+                  className="w-5 h-5 sm:w-6 sm:h-6 object-contain select-none pointer-events-none"
+                  style={{
+                    filter: "drop-shadow(0 4px 6px rgba(130, 50, 65, 0.25))",
+                  }}
+                />
               </div>
             )
           })}

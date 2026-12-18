@@ -869,10 +869,11 @@ html.hanakage-flicker {
 
 /* Courtyard sakura petal drift */
 @keyframes hanakage-courtyard-petal {
-  0%   { transform: translate3d(0, 0, 0) rotate(0deg);   opacity: 0; }
-  10%  { opacity: 0.75; }
-  85%  { opacity: 0.55; }
-  100% { transform: translate3d(60px, 140px, 0) rotate(200deg); opacity: 0; }
+  0%   { transform: perspective(500px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); opacity: 0; }
+  12%  { opacity: 0.85; }
+  50%  { transform: perspective(500px) translate3d(32px, 72px, 16px) rotateX(35deg) rotateY(130deg) rotateZ(95deg); opacity: 0.9; }
+  85%  { opacity: 0.65; }
+  100% { transform: perspective(500px) translate3d(60px, 140px, -8px) rotateX(65deg) rotateY(260deg) rotateZ(200deg); opacity: 0; }
 }
 
 /* Onibi wisp drift for dark mode courtyard */
