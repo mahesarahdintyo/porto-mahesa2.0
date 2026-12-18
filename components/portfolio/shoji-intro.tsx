@@ -248,6 +248,18 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
           />
         </div>
 
+        {/* 3D Interactive Glass Wind Chime (Fūrin) - Hanami Light Mode Only */}
+        {!isDark && (
+          <div
+            className="absolute left-[22%] sm:left-[26%] top-2 sm:top-3 transition-transform duration-300 ease-out hidden md:block z-10"
+            style={{
+              transform: `translate(${mousePos.x * 12}px, ${mousePos.y * 7}px)`,
+            }}
+          >
+            <InteractiveFurin side="left" mousePos={mousePos} />
+          </div>
+        )}
+
         {/* 3D Interactive Vertical Poetry Scroll (Tanzaku) - Left Flank */}
         <div
           className="absolute left-6 sm:left-12 md:left-20 top-1/2 transition-transform duration-300 ease-out hidden md:block"
@@ -340,6 +352,18 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
             mousePos={mousePos}
           />
         </div>
+
+        {/* 3D Interactive Glass Wind Chime (Fūrin) - Hanami Light Mode Only */}
+        {!isDark && (
+          <div
+            className="absolute right-[22%] sm:right-[26%] top-2 sm:top-3 transition-transform duration-300 ease-out hidden md:block z-10"
+            style={{
+              transform: `translate(${mousePos.x * 12}px, ${mousePos.y * 7}px)`,
+            }}
+          >
+            <InteractiveFurin side="right" mousePos={mousePos} />
+          </div>
+        )}
 
         {/* 3D Interactive Vertical Poetry Scroll (Tanzaku) - Right Flank */}
         <div
@@ -1038,70 +1062,156 @@ function ShojiPaperShadowPlay({
             className="absolute -inset-12"
             style={{
               background: isLeft
-                ? "linear-gradient(128deg, rgba(255, 244, 210, 0.52) 8%, rgba(255, 235, 190, 0.12) 32%, rgba(255, 246, 218, 0.38) 54%, transparent 78%)"
-                : "linear-gradient(128deg, transparent 14%, rgba(255, 246, 218, 0.35) 38%, rgba(255, 235, 190, 0.1) 58%, rgba(255, 244, 210, 0.45) 84%)",
+                ? "linear-gradient(124deg, rgba(255, 232, 175, 0.52) 6%, rgba(255, 224, 155, 0.14) 26%, rgba(255, 238, 190, 0.44) 48%, rgba(255, 224, 155, 0.08) 66%, transparent 82%)"
+                : "linear-gradient(124deg, transparent 14%, rgba(255, 238, 190, 0.36) 36%, rgba(255, 224, 155, 0.10) 56%, rgba(255, 232, 175, 0.46) 80%)",
               filter: "blur(10px)",
               animation: `hanakage-komorebi-sway ${isLeft ? "8.5s" : "9.8s"} ease-in-out infinite`,
             }}
           />
 
-          {/* Swaying sakura branch & blossom shadow behind Shoji */}
-          <svg
-            viewBox="0 0 360 520"
-            className="absolute top-0 w-[85%] h-[78%]"
+          {/* Sunlit Zen Pond Water Caustics Reflection along lower Shoji paper */}
+          <div
+            className="absolute -left-8 -right-8 bottom-0 h-[38%]"
             style={{
-              left: isLeft ? "-4%" : "auto",
-              right: !isLeft ? "-4%" : "auto",
+              background: isLeft
+                ? "radial-gradient(ellipse 46% 32% at 32% 76%, rgba(255, 206, 118, 0.34) 0%, transparent 72%), radial-gradient(ellipse 38% 24% at 68% 64%, rgba(242, 175, 130, 0.24) 0%, transparent 70%), radial-gradient(ellipse 52% 28% at 48% 88%, rgba(255, 226, 156, 0.28) 0%, transparent 74%)"
+                : "radial-gradient(ellipse 46% 32% at 68% 76%, rgba(255, 206, 118, 0.34) 0%, transparent 72%), radial-gradient(ellipse 38% 24% at 32% 64%, rgba(242, 175, 130, 0.24) 0%, transparent 70%), radial-gradient(ellipse 52% 28% at 52% 88%, rgba(255, 226, 156, 0.28) 0%, transparent 74%)",
+              filter: "blur(12px)",
+              animation: `hanakage-water-caustics ${isLeft ? "7.5s" : "8.6s"} ease-in-out infinite`,
+            }}
+          />
+
+          {/* Delicate Take-kage (Thin Sumi-e Bamboo Leaf Silhouettes) behind upper corner paper */}
+          <svg
+            viewBox="0 0 320 320"
+            className="absolute top-0 w-[230px] h-[230px] sm:w-[300px] sm:h-[300px] md:w-[360px] md:h-[360px]"
+            style={{
+              left: isLeft ? "-14px" : "auto",
+              right: !isLeft ? "-14px" : "auto",
               transformOrigin: isLeft ? "top left" : "top right",
               transform: isLeft ? "scaleX(1)" : "scaleX(-1)",
-              filter: "blur(3px)",
-              animation: `hanakage-branch-sway ${isLeft ? "8s" : "9.5s"} ease-in-out infinite`,
+              opacity: 0.13,
+              filter: "blur(1.4px)",
+              animation: `hanakage-bamboo-sway ${isLeft ? "7.8s" : "9.2s"} ease-in-out infinite`,
             }}
-            preserveAspectRatio="none"
+            preserveAspectRatio="xMinYMin meet"
           >
+            {/* Slender bamboo culm & twigs */}
             <path
-              d="M -10,60 Q 100,98 185,78 T 315,120 M 105,86 Q 155,135 208,172 M 178,80 Q 225,45 275,38"
-              stroke={shadowColor}
-              strokeWidth="10"
+              d="M 18,-10 Q 52,85 88,175 T 156,285"
+              stroke="#4a382b"
+              strokeWidth="3.2"
               strokeLinecap="round"
               fill="none"
             />
-            {/* Soft blossom cluster silhouettes */}
-            <circle cx="115" cy="72" r="14" fill={shadowColor} />
-            <circle cx="142" cy="84" r="11" fill={shadowColor} />
-            <circle cx="218" cy="48" r="15" fill={shadowColor} />
-            <circle cx="254" cy="42" r="12" fill={shadowColor} />
-            <circle cx="298" cy="112" r="13" fill={shadowColor} />
-            <circle cx="195" cy="166" r="12" fill={shadowColor} />
+            <path
+              d="M 48,68 Q 108,74 176,56 M 78,142 Q 138,140 198,118 M 36,36 Q 94,28 148,14"
+              stroke="#4a382b"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              fill="none"
+            />
+            {/* Sharp tapered bamboo leaf blades */}
+            <g fill="#4a382b">
+              <path d="M 142,16 Q 178,4 214,10 Q 178,22 142,16 Z" />
+              <path d="M 136,18 Q 168,26 196,42 Q 160,34 136,18 Z" />
+              <path d="M 168,58 Q 214,42 258,48 Q 214,66 168,58 Z" />
+              <path d="M 164,60 Q 204,68 238,88 Q 196,78 164,60 Z" />
+              <path d="M 152,62 Q 176,92 192,122 Q 166,94 152,62 Z" />
+              <path d="M 190,120 Q 232,102 272,108 Q 230,128 190,120 Z" />
+              <path d="M 184,122 Q 222,134 252,154 Q 214,142 184,122 Z" />
+              <path d="M 118,196 Q 162,188 198,202 Q 158,210 118,196 Z" />
+              <path d="M 114,200 Q 146,222 168,252 Q 136,228 114,200 Z" />
+            </g>
           </svg>
-
-          {/* Animated fluttering butterfly silhouette behind translucent paper */}
-          <div
-            className="absolute w-7 h-7 sm:w-9 sm:h-9"
-            style={{
-              top: isLeft ? "36%" : "58%",
-              left: "12%",
-              filter: "blur(1.8px)",
-              animation: isLeft
-                ? "hanakage-butterfly-flight-a 14s ease-in-out infinite"
-                : "hanakage-butterfly-flight-b 16s ease-in-out 2.5s infinite",
-            }}
-          >
-            <svg
-              viewBox="0 0 32 32"
-              className="w-full h-full"
-              style={{
-                animation: "hanakage-wing-flap 0.42s ease-in-out infinite",
-              }}
-            >
-              <path
-                d="M16 15 C11 7, 3 6, 4 14 C5 19, 11 19, 15 17 C10 20, 7 26, 12 27 C15 27, 16 22, 16 19 C16 22, 17 27, 20 27 C25 26, 22 20, 17 17 C21 19, 27 19, 28 14 C29 6, 21 7, 16 15 Z"
-                fill="rgba(76, 44, 34, 0.55)"
-              />
-            </svg>
-          </div>
         </>
       )}
+    </div>
+  )
+}
+
+/**
+ * 3D Interactive Edo Kiriko Glass Wind Chime (Fūrin / 風鈴) - Hanami Light Mode
+ * Gently sways in the spring breeze with an independently fluttering washi wind-catcher ribbon.
+ */
+function InteractiveFurin({
+  side,
+  mousePos,
+}: {
+  side: "left" | "right"
+  mousePos: { x: number; y: number }
+}) {
+  const [isHovered, setIsHovered] = useState(false)
+  const [swingImpulse, setSwingImpulse] = useState(0)
+
+  const handleMouseEnter = () => {
+    setIsHovered(true)
+    playZenSound("chime", false)
+    setSwingImpulse(side === "left" ? 7 : -7)
+    setTimeout(() => setSwingImpulse(0), 800)
+  }
+
+  const handleClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    playZenSound("chime", false)
+    setSwingImpulse(side === "left" ? 15 : -15)
+    setTimeout(() => setSwingImpulse(0), 1000)
+  }
+
+  const tilt = mousePos.x * (side === "left" ? -3.5 : 3.5) + swingImpulse
+
+  return (
+    <div
+      className="relative flex flex-col items-center cursor-pointer select-none w-12 lg:w-14"
+      style={{
+        transformOrigin: "top center",
+        transform: `rotate(${tilt}deg) scale(${isHovered ? 1.1 : 1})`,
+        transition: "transform 0.35s ease-out",
+      }}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={() => setIsHovered(false)}
+      onClick={handleClick}
+      title="Edo Glass Fūrin Wind Chime — Touch to chime"
+    >
+      <div
+        className="w-full flex flex-col items-center"
+        style={{
+          transformOrigin: "top center",
+          animation: `hanakage-furin-sway ${side === "left" ? "4.6s" : "5.2s"} ease-in-out infinite`,
+        }}
+      >
+        <img
+          src="/images/gate/furin-bell-hanami.png"
+          alt="3D Glass Furin Wind Chime"
+          draggable={false}
+          className="w-full h-auto object-contain select-none pointer-events-none"
+          style={{
+            filter: isHovered
+              ? "drop-shadow(0 8px 14px rgba(155, 65, 78, 0.35)) drop-shadow(0 0 12px rgba(255, 200, 120, 0.55))"
+              : "drop-shadow(0 6px 10px rgba(90, 45, 30, 0.24))",
+          }}
+        />
+
+        {/* Fluttering Washi Wind-Catcher Strip (Tanzaku-ribbon) attached to the clapper thread */}
+        <div
+          className="-mt-1 w-4 sm:w-5 h-11 sm:h-13 rounded-[2px] border flex flex-col items-center justify-between py-1.5 shadow-sm pointer-events-none"
+          style={{
+            transformOrigin: "top center",
+            background: "linear-gradient(180deg, #fffdf8 0%, #fde6eb 65%, #f9cfd9 100%)",
+            borderColor: "rgba(195, 145, 75, 0.55)",
+            boxShadow: "0 4px 8px rgba(85, 42, 32, 0.18), inset 0 0 0 1px rgba(255,255,255,0.6)",
+            animation: `hanakage-furin-ribbon ${side === "left" ? "3.4s" : "3.9s"} ease-in-out infinite`,
+          }}
+        >
+          <span
+            className="text-[7px] font-serif font-bold tracking-widest opacity-80"
+            style={{ writingMode: "vertical-rl", color: "#8e2b20" }}
+          >
+            春風
+          </span>
+          <span className="w-1.5 h-1.5 rounded-[1px] bg-[#b23a2e]/75" />
+        </div>
+      </div>
     </div>
   )
 }
@@ -1182,9 +1292,17 @@ function ShojiLivingAtmosphere({
           grad.addColorStop(0.5, `rgba(165, 145, 225, ${a * 0.35})`)
           grad.addColorStop(1, "rgba(165, 145, 225, 0)")
         } else {
-          grad.addColorStop(0, `rgba(255, 245, 210, ${a})`)
-          grad.addColorStop(0.5, `rgba(255, 214, 140, ${a * 0.4})`)
-          grad.addColorStop(1, "rgba(255, 214, 140, 0)")
+          // Warm luminous amber-gold & rose-gold sunlight motes clearly visible against cream washi paper
+          const isRose = m.r > 2.6
+          if (isRose) {
+            grad.addColorStop(0, `rgba(224, 108, 130, ${a * 0.85})`)
+            grad.addColorStop(0.45, `rgba(232, 137, 159, ${a * 0.36})`)
+            grad.addColorStop(1, "rgba(232, 137, 159, 0)")
+          } else {
+            grad.addColorStop(0, `rgba(218, 144, 38, ${a * 0.92})`)
+            grad.addColorStop(0.45, `rgba(242, 184, 78, ${a * 0.42})`)
+            grad.addColorStop(1, "rgba(242, 184, 78, 0)")
+          }
         }
 
         ctx.fillStyle = grad

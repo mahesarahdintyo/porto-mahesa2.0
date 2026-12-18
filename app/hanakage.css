@@ -837,54 +837,44 @@ html.hanakage-flicker {
   }
 }
 
-@keyframes hanakage-butterfly-flight-a {
-  0% {
-    transform: translate3d(-10%, 18%, 0) rotate(-8deg);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.36;
-  }
-  50% {
-    transform: translate3d(42%, -10%, 0) rotate(10deg);
-    opacity: 0.42;
-  }
-  85% {
-    opacity: 0.32;
-  }
-  100% {
-    transform: translate3d(95%, -28%, 0) rotate(-6deg);
-    opacity: 0;
-  }
-}
-
-@keyframes hanakage-butterfly-flight-b {
-  0% {
-    transform: translate3d(95%, 24%, 0) rotate(12deg);
-    opacity: 0;
-  }
-  18% {
-    opacity: 0.32;
-  }
-  55% {
-    transform: translate3d(38%, -6%, 0) rotate(-10deg);
-    opacity: 0.38;
-  }
-  85% {
-    opacity: 0.28;
-  }
-  100% {
-    transform: translate3d(-15%, -24%, 0) rotate(6deg);
-    opacity: 0;
-  }
-}
-
-@keyframes hanakage-wing-flap {
+@keyframes hanakage-bamboo-sway {
   0%, 100% {
-    transform: scaleX(1) scaleY(1);
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  35% {
+    transform: rotate(1.4deg) translate3d(3px, 1px, 0);
+  }
+  70% {
+    transform: rotate(-1.1deg) translate3d(-2px, 0, 0);
+  }
+}
+
+@keyframes hanakage-water-caustics {
+  0%, 100% {
+    transform: translate3d(-3%, 0, 0) scaleX(1) scaleY(1);
+    opacity: 0.45;
   }
   50% {
-    transform: scaleX(0.32) scaleY(1.08);
+    transform: translate3d(3%, -4px, 0) scaleX(1.06) scaleY(0.95);
+    opacity: 0.72;
+  }
+}
+
+@keyframes hanakage-furin-sway {
+  0%, 100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(2.4deg);
+  }
+}
+
+@keyframes hanakage-furin-ribbon {
+  0%, 100% {
+    transform: perspective(300px) rotateX(4deg) rotateY(-8deg) rotateZ(-2deg);
+  }
+  50% {
+    transform: perspective(300px) rotateX(-8deg) rotateY(14deg) rotateZ(4deg);
   }
 }
 
