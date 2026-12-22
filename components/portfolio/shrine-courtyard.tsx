@@ -599,7 +599,7 @@ export function ShrineCourtyard() {
           </Link>
 
           {/* Andon Lantern Theme Toggle */}
-          <ThemeToggle />
+          <ThemeToggle inline />
         </div>
       </header>
 
@@ -613,13 +613,13 @@ export function ShrineCourtyard() {
         }}
       >
         {/* Background Zen Garden concentric gravel sand pattern (枯山水 - Karesansui)
-            Has its own deeper parallax layer */}
+            Centered directly behind the Torii Gate focal point */}
         <div
           className="absolute inset-4 sm:inset-8 rounded-3xl pointer-events-none border border-current/10 hanakage-karesansui-ambient"
           style={{
-            backgroundImage: `repeating-radial-gradient(circle at 50% 50%, transparent 0, transparent 24px, currentColor 24px, currentColor 26px)`,
-            maskImage: "radial-gradient(ellipse 65% 55% at 50% 50%, black 40%, transparent 80%)",
-            WebkitMaskImage: "radial-gradient(ellipse 65% 55% at 50% 50%, black 40%, transparent 80%)",
+            backgroundImage: `repeating-radial-gradient(circle at 50% 36%, transparent 0, transparent 24px, currentColor 24px, currentColor 26px)`,
+            maskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
+            WebkitMaskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
             color: isDark ? "rgba(122,111,163,0.6)" : "rgba(178,58,46,0.5)",
             // Deepest background layer — moves slightly opposite to mouse (counter-parallax)
             transform: `translate(${px(-3)}, ${py(-2)})`,
@@ -639,9 +639,9 @@ export function ShrineCourtyard() {
         {/* Ambient Floating Particles (Sakura / Onibi) */}
         <CourtyardAmbientParticles isDark={isDark} mouseOffset={mouseOffset} />
 
-        {/* 1. CENTER: Gerbang Torii (Home / 始) — Focal point, medium depth */}
+        {/* 1. CENTER: Gerbang Torii (Home / 始) — Centered on Karesansui bullseye & Constellation hub */}
         <div
-          className="absolute top-[41%] sm:top-[40%] left-1/2 z-20 flex flex-col items-center cursor-pointer group"
+          className="absolute top-[38%] sm:top-[36%] left-1/2 z-20 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("hero")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("hero")}
@@ -650,50 +650,52 @@ export function ShrineCourtyard() {
             transition: "transform 0.35s ease-out",
           }}
         >
-          {/* Sumi-e Ensō Aura on hover */}
-          {hoveredShrine === "hero" && (
-            <div
-              className="absolute -inset-10 sm:-inset-14 pointer-events-none z-0 hanakage-sumi-enso flex items-center justify-center"
-              aria-hidden="true"
-            >
-              <svg viewBox="0 0 200 200" className="w-full h-full opacity-65">
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="78"
-                  fill="none"
-                  stroke={isDark ? "#c8b8ff" : "#b23a2e"}
-                  strokeWidth="3.5"
-                  strokeDasharray="420 70"
-                  strokeLinecap="round"
-                  style={{ filter: "blur(1px)" }}
-                />
-              </svg>
-            </div>
-          )}
-          {/* Click Ripple */}
-          <ClickRipple active={rippleShrine === "hero"} isDark={isDark} />
           <div
             className="relative z-10 transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-2"
             style={{
               animation: "hanakage-artifact-bob 4.2s ease-in-out infinite",
             }}
           >
+            {/* Sumi-e Ensō Aura centered around the Torii Gate itself (not the label) */}
+            {hoveredShrine === "hero" && (
+              <div
+                className="absolute -inset-6 sm:-inset-10 pointer-events-none z-0 hanakage-sumi-enso flex items-center justify-center"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 200 200" className="w-full h-full opacity-65">
+                  <circle
+                    cx="100"
+                    cy="100"
+                    r="82"
+                    fill="none"
+                    stroke={isDark ? "#c8b8ff" : "#b23a2e"}
+                    strokeWidth="3.2"
+                    strokeDasharray="430 70"
+                    strokeLinecap="round"
+                    style={{ filter: "blur(1px)" }}
+                  />
+                </svg>
+              </div>
+            )}
+            {/* Click Ripple */}
+            <ClickRipple active={rippleShrine === "hero"} isDark={isDark} />
             {/* Dynamic Constellation Anchor */}
             <div
               ref={heroAnchorRef}
-              className="absolute top-[48%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-1 pointer-events-none opacity-0"
+              className="absolute top-[50%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-1 pointer-events-none opacity-0"
               aria-hidden="true"
             />
             <ToriiGateArtifact isHovered={hoveredShrine === "hero"} />
           </div>
-          <ArtifactLabel
-            kanji="壱・始"
-            name="Home & Profile"
-            sub="Torii Shrine Gate"
-            active={hoveredShrine === "hero"}
-            isDark={isDark}
-          />
+          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 sm:mt-2 whitespace-nowrap z-20">
+            <ArtifactLabel
+              kanji="壱・始"
+              name="Home & Profile"
+              sub="Torii Shrine Gate"
+              active={hoveredShrine === "hero"}
+              isDark={isDark}
+            />
+          </div>
         </div>
 
         {/* 2. TOP LEFT: Kotak Omikuji (Skills / 印) — Nearest layer, moves fastest */}
@@ -794,7 +796,7 @@ export function ShrineCourtyard() {
             {/* Dynamic Constellation Anchor: center on main Ema tablet */}
             <div
               ref={projectsAnchorRef}
-              className="absolute top-[52%] left-[45%] -translate-x-1/2 -translate-y-1/2 w-1 h-1 pointer-events-none opacity-0"
+              className="absolute top-[56%] left-[47%] -translate-x-1/2 -translate-y-1/2 w-1 h-1 pointer-events-none opacity-0"
               aria-hidden="true"
             />
             <EmaWallArtifact isHovered={hoveredShrine === "projects"} />
@@ -810,7 +812,7 @@ export function ShrineCourtyard() {
 
         {/* 4. MID LEFT: Bejana Air Chōzubachi (About Me / 影) */}
         <div
-          className="absolute top-[32%] sm:top-[40%] left-[2%] sm:left-[4%] z-10 flex flex-col items-center cursor-pointer group"
+          className="absolute top-[34%] sm:top-[40%] left-[2%] sm:left-[4%] z-10 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("about")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("about")}
@@ -866,7 +868,7 @@ export function ShrineCourtyard() {
 
         {/* 5. MID RIGHT: Lentera Kasuga Tōrō (Contact / 結) */}
         <div
-          className="absolute top-[32%] sm:top-[40%] right-[2%] sm:right-[4%] z-10 flex flex-col items-center cursor-pointer group"
+          className="absolute top-[34%] sm:top-[40%] right-[2%] sm:right-[4%] z-10 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("contact")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("contact")}

@@ -95,19 +95,19 @@ export function ToriiGateArtifact({ isHovered = false, className = "" }: Artifac
         hanamiSrc: "/images/courtyard/torii-hanami.png",
         yureiSrc: "/images/courtyard/torii-yurei.png",
         alt: "Torii Shrine Gate 3D Artifact",
-        sizeClass: "w-32 h-28 xs:w-40 xs:h-36 sm:w-52 sm:h-44 md:w-60 md:h-52",
+        sizeClass: "w-36 xs:w-44 sm:w-52 md:w-60 aspect-[720/605]",
         hasAura: true,
       }}
     >
-      {/* Subtle carved Kanji "始" on the Gakuzuka center plaque */}
+      {/* Subtle carved Kanji "始" centered inside the Gakuzuka plaque */}
       <span
-        className="absolute top-[25%] left-1/2 -translate-x-1/2 font-serif font-bold text-[10px] sm:text-xs md:text-sm pointer-events-none select-none"
+        className="absolute top-[22.5%] left-1/2 -translate-x-1/2 -translate-y-1/2 font-serif font-bold text-[10px] sm:text-xs md:text-[13px] leading-none pointer-events-none select-none"
         style={{
           color: isDark ? "#c8b8ff" : "#f6d79b",
           textShadow: isDark
             ? "0 0 8px rgba(200,184,255,0.75)"
-            : "0 1px 2px rgba(40,18,8,0.8)",
-          opacity: 0.9,
+            : "0 1px 2px rgba(40,18,8,0.85)",
+          opacity: 0.92,
         }}
       >
         始

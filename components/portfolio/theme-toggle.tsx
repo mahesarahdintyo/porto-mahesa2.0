@@ -2,14 +2,18 @@
 
 import { useHanakageTheme } from "./theme-provider"
 
-export function ThemeToggle() {
+export function ThemeToggle({ inline = false }: { inline?: boolean }) {
   const { theme, toggleTheme } = useHanakageTheme()
 
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      className="hanakage-andon fixed top-5 right-5 z-50"
+      className={
+        inline
+          ? "hanakage-andon relative shrink-0 !w-9 !h-9 sm:!w-10 sm:!h-10"
+          : "hanakage-andon fixed top-5 right-5 z-50"
+      }
       aria-label={theme === "hanami" ? "Beralih ke Yūrei Mode (gelap)" : "Beralih ke Hanami Mode (terang)"}
       aria-pressed={theme === "yurei"}
     >
