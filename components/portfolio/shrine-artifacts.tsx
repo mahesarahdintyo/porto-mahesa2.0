@@ -28,11 +28,11 @@ function Sculpted3DArtifact({
   const src = isDark ? config.yureiSrc : config.hanamiSrc
 
   const baseShadow = isDark
-    ? "drop-shadow(0 14px 18px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 10px rgba(155, 135, 220, 0.18))"
+    ? "brightness(0.76) contrast(1.1) drop-shadow(0 16px 20px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 10px rgba(153, 27, 27, 0.25))"
     : "drop-shadow(0 12px 16px rgba(62, 32, 18, 0.28))"
 
   const hoverShadow = isDark
-    ? "drop-shadow(0 20px 24px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 22px rgba(200, 184, 255, 0.48))"
+    ? "brightness(1.06) contrast(1.08) drop-shadow(0 20px 26px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 24px rgba(220, 38, 38, 0.52))"
     : config.isLantern
       ? "drop-shadow(0 18px 22px rgba(62, 32, 18, 0.34)) drop-shadow(0 0 22px rgba(255, 195, 95, 0.55))"
       : "drop-shadow(0 18px 22px rgba(62, 32, 18, 0.34)) drop-shadow(0 0 20px rgba(232, 137, 159, 0.42))"
@@ -50,11 +50,11 @@ function Sculpted3DArtifact({
       {config.hasAura && (
         <div
           className={`absolute inset-2 rounded-full pointer-events-none transition-all duration-500 blur-lg ${
-            isHovered ? "opacity-90 scale-110" : "opacity-40 scale-95"
+            isHovered ? "opacity-95 scale-110" : "opacity-55 scale-95"
           }`}
           style={{
             background: isDark
-              ? "radial-gradient(circle, rgba(200,184,255,0.34) 0%, transparent 70%)"
+              ? "radial-gradient(circle, rgba(185,28,28,0.42) 0%, rgba(122,111,163,0.16) 45%, transparent 72%)"
               : config.isLantern
                 ? "radial-gradient(circle, rgba(255,195,95,0.36) 0%, transparent 70%)"
                 : "radial-gradient(circle, rgba(232,137,159,0.35) 0%, transparent 70%)",

@@ -17,13 +17,13 @@ interface Particle {
   swaySpeed: number
   layer: 0 | 1 | 2
   hue: string
-  kind: "goldleaf" | "sunmote" | "ashflake" | "spiritmote" | "ember"
+  kind: "goldleaf" | "sunmote" | "charash" | "dreadmote" | "bloodember"
   life?: number
   maxLife?: number
 }
 
 const KINPAKU_COLORS = ["#D9A13B", "#E8BE5E", "#C88A2B", "#F3D98B"]
-const YUREI_ASH_COLORS = ["#5a5068", "#7a6fa3", "#433b4d", "#9387bd"]
+const CHAR_ASH_COLORS = ["#1e1518", "#2d191c", "#3c1a1e", "#161216"]
 
 function drawFoilFlake(
   ctx: CanvasRenderingContext2D,
@@ -93,43 +93,43 @@ export function ParticleCanvas() {
       if (isDark) {
         const roll = Math.random()
         const kind: Particle["kind"] =
-          roll < 0.22 ? "ember" : roll < 0.44 ? "spiritmote" : "ashflake"
+          roll < 0.34 ? "bloodember" : roll < 0.56 ? "dreadmote" : "charash"
 
         const baseSize =
-          kind === "ashflake"
+          kind === "charash"
             ? layer === 0
-              ? 3.0 + Math.random() * 2.0
+              ? 2.8 + Math.random() * 1.8
               : layer === 1
-                ? 4.4 + Math.random() * 2.4
-                : 6.0 + Math.random() * 2.8
+                ? 3.8 + Math.random() * 2.2
+                : 5.0 + Math.random() * 2.4
             : layer === 0
-              ? 2.2 + Math.random() * 1.8
+              ? 2.0 + Math.random() * 1.6
               : layer === 1
-                ? 3.2 + Math.random() * 2.0
-                : 4.5 + Math.random() * 2.4
+                ? 2.8 + Math.random() * 1.8
+                : 3.8 + Math.random() * 2.2
 
         return {
           x: Math.random() * width,
           y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.28,
+          vx: (Math.random() - 0.5) * 0.25,
           vy:
-            kind === "ashflake"
-              ? (0.18 + Math.random() * 0.34) * (layer + 1) * 0.5
-              : -(0.14 + Math.random() * 0.26) * (layer + 1) * 0.48,
+            kind === "charash"
+              ? (0.16 + Math.random() * 0.28) * (layer + 1) * 0.45
+              : -(0.16 + Math.random() * 0.28) * (layer + 1) * 0.48,
           size: baseSize,
           rotation: Math.random() * Math.PI * 2,
-          rotationSpeed: (Math.random() - 0.5) * 0.022,
+          rotationSpeed: (Math.random() - 0.5) * 0.02,
           tumble: Math.random() * Math.PI * 2,
-          tumbleSpeed: 0.022 + Math.random() * 0.032,
+          tumbleSpeed: 0.02 + Math.random() * 0.03,
           swayOffset: Math.random() * Math.PI * 2,
-          swaySpeed: 0.4 + Math.random() * 0.5,
+          swaySpeed: 0.35 + Math.random() * 0.45,
           layer,
           hue:
-            kind === "ember"
-              ? "#D9772E"
-              : kind === "spiritmote"
-                ? "#C8B8FF"
-                : YUREI_ASH_COLORS[Math.floor(Math.random() * YUREI_ASH_COLORS.length)],
+            kind === "bloodember"
+              ? "#dc2626"
+              : kind === "dreadmote"
+                ? "#7f1d1d"
+                : CHAR_ASH_COLORS[Math.floor(Math.random() * CHAR_ASH_COLORS.length)],
           kind,
         }
       }
@@ -193,14 +193,13 @@ export function ParticleCanvas() {
       const isDark = themeRef.current === "yurei"
       for (let i = 0; i < countBurst; i++) {
         const ang = (Math.PI * 2 * i) / countBurst + (Math.random() - 0.5) * 0.45
-        const spd = 1.4 + Math.random() * 3.0
-        const isSpirit = isDark ? i % 2 === 0 : false
+        const spd = 1.4 + Math.random() * 3.2
         particles.push({
           x: bx,
           y: by,
           vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - (isDark ? 1.1 : 0.6),
-          size: 2.5 + Math.random() * 3.2,
+          vy: Math.sin(ang) * spd - (isDark ? 1.2 : 0.6),
+          size: 2.5 + Math.random() * 3.0,
           rotation: Math.random() * Math.PI * 2,
           rotationSpeed: (Math.random() - 0.5) * 0.08,
           tumble: Math.random() * Math.PI * 2,
@@ -208,8 +207,8 @@ export function ParticleCanvas() {
           swayOffset: Math.random() * Math.PI * 2,
           swaySpeed: 0.9,
           layer: 2,
-          hue: isDark ? (isSpirit ? "#C8B8FF" : "#FF8A3D") : "#F4D078",
-          kind: isDark ? (isSpirit ? "spiritmote" : "ember") : "sunmote",
+          hue: isDark ? (i % 3 === 0 ? "#ef4444" : "#b91c1c") : "#F4D078",
+          kind: isDark ? (i % 3 === 0 ? "bloodember" : "dreadmote") : "sunmote",
           life: 1.0,
           maxLife: 1.0,
         })
@@ -270,7 +269,7 @@ export function ParticleCanvas() {
       safeCtx.clearRect(0, 0, width, height)
 
       const isDark = themeRef.current === "yurei"
-      const repulseRadius = isDark ? 140 : 150
+      const repulseRadius = isDark ? 145 : 150
 
       for (let idx = particles.length - 1; idx >= 0; idx--) {
         const p = particles[idx]
@@ -293,9 +292,8 @@ export function ParticleCanvas() {
             proximity = 1 - dist / repulseRadius
             const nx = dx / dist
             const ny = dy / dist
-            const force = proximity * (isDark ? 0.85 : 0.68)
-            // Add gentle swirling vortex in dark mode so embers dance around cursor
-            const swirl = isDark ? proximity * 0.42 : 0
+            const force = proximity * (isDark ? 0.88 : 0.68)
+            const swirl = isDark ? proximity * 0.45 : 0
             p.vx += nx * force - ny * swirl
             p.vy += ny * force + nx * swirl
           }
@@ -303,7 +301,7 @@ export function ParticleCanvas() {
 
         p.vx *= 0.94
         const rises =
-          p.kind === "ember" || p.kind === "sunmote" || p.kind === "spiritmote"
+          p.kind === "bloodember" || p.kind === "sunmote" || p.kind === "dreadmote"
         p.vy = p.vy * 0.985 + (rises ? -0.0018 : 0.0022) * (p.layer + 1)
 
         const sway = Math.sin(t * p.swaySpeed + p.swayOffset) * (isDark ? 0.34 : 0.48)
@@ -325,29 +323,35 @@ export function ParticleCanvas() {
         }
 
         const lifeFade = typeof p.life === "number" ? Math.max(0, p.life) : 1
-        const depthAlpha = (p.layer === 0 ? 0.42 : p.layer === 1 ? 0.72 : 0.94) * lifeFade
-        const flareScale = isDark && proximity > 0 ? 1 + proximity * 0.75 : 1
+        const depthAlpha = (p.layer === 0 ? 0.38 : p.layer === 1 ? 0.68 : 0.92) * lifeFade
+        const flareScale = isDark && proximity > 0 ? 1 + proximity * 0.8 : 1
         safeCtx.save()
         safeCtx.globalAlpha = depthAlpha
         safeCtx.translate(p.x, p.y)
 
-        if (p.kind === "ember") {
-          const r = p.size * 1.9 * flareScale
+        if (p.kind === "bloodember") {
+          const r = p.size * 2.1 * flareScale
           const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, r)
-          glow.addColorStop(0, proximity > 0.2 ? "rgba(255, 224, 150, 0.98)" : "rgba(235, 134, 52, 0.92)")
-          glow.addColorStop(0.5, "rgba(217, 119, 46, 0.48)")
-          glow.addColorStop(1, "rgba(217, 119, 46, 0)")
+          glow.addColorStop(
+            0,
+            proximity > 0.2 ? "rgba(255, 210, 140, 0.98)" : "rgba(239, 68, 68, 0.92)"
+          )
+          glow.addColorStop(0.45, "rgba(185, 28, 28, 0.52)")
+          glow.addColorStop(1, "rgba(127, 29, 29, 0)")
           safeCtx.fillStyle = glow
           safeCtx.beginPath()
           safeCtx.arc(0, 0, r, 0, Math.PI * 2)
           safeCtx.fill()
-        } else if (p.kind === "spiritmote") {
-          const pulse = 0.72 + 0.28 * Math.sin(t * 2.4 + p.swayOffset)
-          const r = p.size * 2.2 * pulse * flareScale
+        } else if (p.kind === "dreadmote") {
+          const pulse = 0.65 + 0.35 * Math.sin(t * 2.2 + p.swayOffset)
+          const r = p.size * 2.0 * pulse * flareScale
           const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, r)
-          glow.addColorStop(0, proximity > 0.2 ? "rgba(255, 255, 255, 0.98)" : "rgba(226, 214, 255, 0.92)")
-          glow.addColorStop(0.45, "rgba(154, 134, 216, 0.52)")
-          glow.addColorStop(1, "rgba(154, 134, 216, 0)")
+          glow.addColorStop(
+            0,
+            proximity > 0.25 ? "rgba(220, 38, 38, 0.72)" : "rgba(153, 27, 27, 0.45)"
+          )
+          glow.addColorStop(0.55, "rgba(88, 28, 45, 0.22)")
+          glow.addColorStop(1, "rgba(20, 10, 16, 0)")
           safeCtx.fillStyle = glow
           safeCtx.beginPath()
           safeCtx.arc(0, 0, r, 0, Math.PI * 2)
@@ -367,8 +371,9 @@ export function ParticleCanvas() {
           safeCtx.rotate(p.rotation)
           drawFoilFlake(safeCtx, p.size, p.hue, "#FFF3C4", p.tumble)
         } else {
+          // Charred black ash flakes with dim blood-ember rim glint
           safeCtx.rotate(p.rotation)
-          drawFoilFlake(safeCtx, p.size, p.hue, "#DCD0FF", p.tumble)
+          drawFoilFlake(safeCtx, p.size, p.hue, "#7f1d1d", p.tumble)
         }
         safeCtx.restore()
       }

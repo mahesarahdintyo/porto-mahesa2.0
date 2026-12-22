@@ -59,8 +59,8 @@ function CelestialConstellation({
   mainRef,
   anchors,
 }: ConstellationProps) {
-  const activeColor = isDark ? "#c8b8ff" : "#b23a2e"
-  const starGlow = isDark ? "rgba(200, 184, 255, 0.9)" : "rgba(178, 58, 46, 0.9)"
+  const activeColor = isDark ? "#dc2626" : "#b23a2e"
+  const starGlow = isDark ? "rgba(239, 68, 68, 0.9)" : "rgba(178, 58, 46, 0.9)"
 
   const pathRefs = useRef<Record<string, SVGPathElement | null>>({})
   const starRefs = useRef<Record<string, (SVGGElement | null)[]>>({})
@@ -175,7 +175,7 @@ function CelestialConstellation({
               style={{
                 filter: isActive
                   ? isDark
-                    ? "drop-shadow(0 0 5px #c8b8ff)"
+                    ? "drop-shadow(0 0 6px #ef4444)"
                     : "drop-shadow(0 0 5px #b23a2e)"
                   : "none",
               }}
@@ -225,7 +225,7 @@ function CelestialConstellation({
   )
 }
 
-/** Ambient floating elements: 3D Orizuru cranes & Kinpaku sun-orbs (light) or wandering Onibi flames & Ghost Orizuru (dark) */
+/** Ambient floating elements: 3D Orizuru & Kinpaku (light) or Kaidan Cursed Ofuda, Lurking Eyes & Crimson Onibi Flames (dark) */
 function CourtyardAmbientParticles({
   isDark,
   mouseOffset,
@@ -236,6 +236,7 @@ function CourtyardAmbientParticles({
   const [poppedIds, setPoppedIds] = useState<number[]>([])
   const [burstingIds, setBurstingIds] = useState<number[]>([])
   const [hoveredWispId, setHoveredWispId] = useState<number | null>(null)
+  const [spookedEyes, setSpookedEyes] = useState<number[]>([])
 
   const cranes = [
     { id: 1, top: "16%", left: "24%",  dur: "12s",  delay: "0s",   scale: 0.92, flipX: 1,  driftMul: 16 },
@@ -245,11 +246,18 @@ function CourtyardAmbientParticles({
     { id: 5, top: "32%", left: "34%",  dur: "15s",  delay: "4.5s", scale: 0.78, flipX: 1,  driftMul: 12 },
   ]
 
-  const darkCranes = [
-    { id: 301, top: "17%", left: "25%",  dur: "13s",  delay: "0.4s", scale: 0.88, flipX: 1,  driftMul: 15 },
-    { id: 302, top: "16%", right: "25%", dur: "14.5s",delay: "2.8s", scale: 0.84, flipX: -1, driftMul: -16 },
-    { id: 303, top: "66%", left: "21%",  dur: "12.5s",delay: "1.6s", scale: 0.82, flipX: 1,  driftMul: 14 },
-    { id: 304, top: "65%", right: "22%", dur: "15s",  delay: "3.6s", scale: 0.86, flipX: -1, driftMul: -14 },
+  const ofudas = [
+    { id: 301, top: "16%", left: "24%",  kanji: "呪", dur: "6.4s", delay: "0.2s", rot: "-6deg", driftMul: 14 },
+    { id: 302, top: "15%", right: "24%", kanji: "封", dur: "7.2s", delay: "1.8s", rot: "5deg",  driftMul: -15 },
+    { id: 303, top: "66%", left: "20%",  kanji: "鬼", dur: "6.8s", delay: "1.0s", rot: "4deg",  driftMul: 13 },
+    { id: 304, top: "64%", right: "21%", kanji: "祟", dur: "7.6s", delay: "2.5s", rot: "-5deg", driftMul: -13 },
+  ]
+
+  const lurkingEyes = [
+    { id: 401, top: "12%", left: "36%",  delay: "0.5s", driftMul: 8 },
+    { id: 402, top: "24%", right: "32%", delay: "2.4s", driftMul: -8 },
+    { id: 403, top: "74%", left: "35%",  delay: "4.1s", driftMul: 6 },
+    { id: 404, top: "72%", right: "34%", delay: "1.6s", driftMul: -6 },
   ]
 
   const sunOrbs = [
@@ -261,93 +269,189 @@ function CourtyardAmbientParticles({
   ]
 
   const wisps = [
-    { id: 201, left: "15%", top: "30%", size: "w-10 h-10 sm:w-12 sm:h-12", anim: "hanakage-courtyard-wisp-a", dur: "8.2s", delay: "0s",   driftMul: 24 },
-    { id: 202, left: "77%", top: "25%", size: "w-9 h-9 sm:w-11 sm:h-11",   anim: "hanakage-courtyard-wisp-b", dur: "9.4s", delay: "1.2s", driftMul: -22 },
-    { id: 203, left: "24%", top: "66%", size: "w-9 h-9 sm:w-10 sm:h-10",   anim: "hanakage-courtyard-wisp-b", dur: "7.8s", delay: "0.6s", driftMul: 18 },
-    { id: 204, left: "78%", top: "61%", size: "w-10 h-10 sm:w-12 sm:h-12", anim: "hanakage-courtyard-wisp-a", dur: "8.8s", delay: "2.0s", driftMul: -20 },
-    { id: 205, left: "32%", top: "23%", size: "w-8 h-8 sm:w-10 sm:h-10",   anim: "hanakage-courtyard-wisp-a", dur: "10.2s",delay: "1.5s", driftMul: 16 },
-    { id: 206, left: "63%", top: "72%", size: "w-8 h-8 sm:w-10 sm:h-10",   anim: "hanakage-courtyard-wisp-b", dur: "9.6s", delay: "2.7s", driftMul: -16 },
+    { id: 201, left: "15%", top: "30%", size: "w-10 h-10 sm:w-12 sm:h-12", src: "/images/courtyard/onibi-crimson.png", anim: "hanakage-courtyard-wisp-a", dur: "8.2s", delay: "0s",   driftMul: 24 },
+    { id: 202, left: "77%", top: "25%", size: "w-9 h-9 sm:w-11 sm:h-11",   src: "/images/courtyard/onibi-crimson.png", anim: "hanakage-courtyard-wisp-b", dur: "9.4s", delay: "1.2s", driftMul: -22 },
+    { id: 203, left: "24%", top: "66%", size: "w-9 h-9 sm:w-10 sm:h-10",   src: "/images/gate/onibi-wisp.png",         anim: "hanakage-courtyard-wisp-b", dur: "7.8s", delay: "0.6s", driftMul: 18 },
+    { id: 204, left: "78%", top: "61%", size: "w-10 h-10 sm:w-12 sm:h-12", src: "/images/courtyard/onibi-crimson.png", anim: "hanakage-courtyard-wisp-a", dur: "8.8s", delay: "2.0s", driftMul: -20 },
+    { id: 205, left: "32%", top: "23%", size: "w-8 h-8 sm:w-10 sm:h-10",   src: "/images/courtyard/onibi-crimson.png", anim: "hanakage-courtyard-wisp-a", dur: "10.2s",delay: "1.5s", driftMul: 16 },
+    { id: 206, left: "63%", top: "72%", size: "w-8 h-8 sm:w-10 sm:h-10",   src: "/images/gate/onibi-wisp.png",         anim: "hanakage-courtyard-wisp-b", dur: "9.6s", delay: "2.7s", driftMul: -16 },
   ]
 
-  const handlePop = (id: number, kind: "crane" | "orb" | "wisp", e: React.MouseEvent) => {
+  const triggerBurst = (id: number, x: number, y: number, count: number) => {
+    setBurstingIds((b) => [...b, id])
+    window.dispatchEvent(new CustomEvent("hanakage:sparkburst", { detail: { x, y, count } }))
+    setTimeout(() => setBurstingIds((b) => b.filter((v) => v !== id)), 650)
+  }
+
+  const handlePop = (id: number, kind: "crane" | "orb" | "wisp" | "ofuda", e: React.MouseEvent) => {
     e.stopPropagation()
     if (kind === "wisp") {
       playZenSound("flame", true)
       playZenSound("chime", true)
-      setBurstingIds((b) => [...b, id])
-      window.dispatchEvent(
-        new CustomEvent("hanakage:sparkburst", {
-          detail: { x: e.clientX, y: e.clientY, count: 16 },
-        })
-      )
+      triggerBurst(id, e.clientX, e.clientY, 18)
       window.dispatchEvent(
         new CustomEvent("hanakage:wind", {
           detail: { dir: e.clientX < window.innerWidth / 2 ? 1 : -1, speed: 3.6 },
         })
       )
-      setTimeout(() => {
-        setBurstingIds((b) => b.filter((x) => x !== id))
-      }, 650)
+    } else if (kind === "ofuda") {
+      playZenSound("flame", true)
+      playZenSound("paper", true)
+      triggerBurst(id, e.clientX, e.clientY, 16)
     } else {
       playZenSound(kind === "crane" ? "paper" : "chime", isDark)
       if (kind === "crane") {
         playZenSound("chime", isDark)
-        if (isDark) {
-          window.dispatchEvent(
-            new CustomEvent("hanakage:sparkburst", {
-              detail: { x: e.clientX, y: e.clientY, count: 10 },
-            })
-          )
-        }
       }
     }
     setPoppedIds((p) => [...p, id])
-    setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== id)), 2200)
+    setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== id)), 2600)
+  }
+
+  const handleSpookEye = (eyeId: number, e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (spookedEyes.includes(eyeId)) return
+    playZenSound("flame", true)
+    window.dispatchEvent(
+      new CustomEvent("hanakage:sparkburst", {
+        detail: { x: e.clientX, y: e.clientY, count: 10 },
+      })
+    )
+    setSpookedEyes((prev) => [...prev, eyeId])
+    setTimeout(() => setSpookedEyes((prev) => prev.filter((id) => id !== eyeId)), 4500)
   }
 
   return (
     <div className="absolute inset-0 pointer-events-none z-[15] overflow-hidden">
       {isDark ? (
-        /* ── Dark: Wandering Interactive 3D Onibi Spirit Flames & Gliding Ghost Orizuru Cranes ── */
+        /* ── Dark (Kaidan Horror): Lurking Eyes, Burning Cursed Ofuda Talismans, & Blood Onibi Flames ── */
         <>
-          {darkCranes.map((crane) => {
-            if (poppedIds.includes(crane.id)) return null
+          {/* Spectral kanji drifting faintly in deep shadow */}
+          {[
+            { char: "呪", top: "14%", left: "14%" },
+            { char: "鬼", top: "18%", right: "14%" },
+            { char: "怨", bottom: "16%", left: "16%" },
+            { char: "影", bottom: "18%", right: "16%" },
+          ].map((k, idx) => (
+            <span
+              key={idx}
+              aria-hidden="true"
+              className="absolute font-serif font-black text-5xl sm:text-7xl select-none pointer-events-none"
+              style={{
+                top: k.top,
+                bottom: k.bottom,
+                left: k.left,
+                right: k.right,
+                color: "rgba(185, 28, 28, 0.09)",
+                textShadow: "0 0 22px rgba(127, 29, 29, 0.18)",
+                animation: `hanakage-blood-pulse ${6 + idx}s ease-in-out ${idx * 1.1}s infinite`,
+              }}
+            >
+              {k.char}
+            </span>
+          ))}
+
+          {/* Eerie lurking Shiro Oni slit eyes peeking out of the dark corners */}
+          {lurkingEyes.map((eye) => {
+            if (spookedEyes.includes(eye.id)) return null
             const pos: React.CSSProperties = {
-              top: crane.top,
-              left: crane.left,
-              right: crane.right,
+              top: eye.top,
+              left: eye.left,
+              right: eye.right,
             }
             return (
               <div
-                key={crane.id}
-                className="absolute cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125 active:scale-110"
+                key={eye.id}
+                className="absolute flex items-center gap-2.5 cursor-pointer pointer-events-auto p-2 opacity-75 hover:opacity-100 hover:scale-125 transition-all duration-200"
                 style={{
                   ...pos,
-                  transform: `scale(${crane.scale}) translate(${mouseOffset.x * crane.driftMul * 0.06}px, ${mouseOffset.y * crane.driftMul * 0.05}px)`,
+                  transform: `translate(${mouseOffset.x * eye.driftMul * 0.04}px, ${mouseOffset.y * eye.driftMul * 0.03}px)`,
                 }}
-                onClick={(e) => handlePop(crane.id, "crane", e)}
-                title="Yūrei Ghost Orizuru – click to scatter into spirit sparks"
+                onMouseEnter={(e) => handleSpookEye(eye.id, e)}
+                onClick={(e) => handleSpookEye(eye.id, e)}
+                title="Something is watching from the dark..."
               >
                 <div
+                  className="flex items-center gap-2.5"
                   style={{
-                    animation: `hanakage-courtyard-orizuru ${crane.dur} ${crane.delay} ease-in-out infinite`,
+                    animation: `hanakage-eyes-blink 6.5s ease-in-out ${eye.delay} infinite`,
                   }}
                 >
-                  <img
-                    src="/images/courtyard/orizuru-yurei.png"
-                    alt="3D Ghost Orizuru Origami Crane"
-                    draggable={false}
-                    className="w-9 h-7 sm:w-11 sm:h-8 object-contain select-none pointer-events-none"
-                    style={{
-                      transform: `scaleX(${crane.flipX})`,
-                      filter: "drop-shadow(0 6px 12px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 8px rgba(180, 160, 240, 0.35))",
-                    }}
+                  <span
+                    className="w-3 h-1.5 rounded-full bg-red-500 rotate-[12deg]"
+                    style={{ boxShadow: "0 0 10px 2px rgba(239, 68, 68, 0.85)" }}
+                  />
+                  <span
+                    className="w-3 h-1.5 rounded-full bg-red-500 -rotate-[12deg]"
+                    style={{ boxShadow: "0 0 10px 2px rgba(239, 68, 68, 0.85)" }}
                   />
                 </div>
               </div>
             )
           })}
 
+          {/* 3D Cursed Ofuda Talismans (click to burn into crimson ash) */}
+          {ofudas.map((ofuda) => {
+            const isPopped = poppedIds.includes(ofuda.id)
+            const isBursting = burstingIds.includes(ofuda.id)
+            const pos: React.CSSProperties = {
+              top: ofuda.top,
+              left: ofuda.left,
+              right: ofuda.right,
+            }
+            return (
+              <div
+                key={ofuda.id}
+                className="absolute"
+                style={{
+                  ...pos,
+                  transform: `translate(${mouseOffset.x * ofuda.driftMul * 0.06}px, ${mouseOffset.y * ofuda.driftMul * 0.05}px) rotate(${ofuda.rot})`,
+                  pointerEvents: isPopped ? "none" : "auto",
+                }}
+              >
+                {isBursting && (
+                  <div
+                    className="absolute -inset-4 rounded-full pointer-events-none"
+                    style={{
+                      border: "2px solid #ef4444",
+                      background: "radial-gradient(circle, rgba(239,68,68,0.5) 0%, rgba(127,29,29,0.22) 55%, transparent 75%)",
+                      boxShadow: "0 0 22px rgba(239,68,68,0.85)",
+                      animation: "hanakage-wisp-burst 0.65s ease-out forwards",
+                    }}
+                  />
+                )}
+                {!isPopped && (
+                  <div
+                    className="relative w-7 sm:w-8 cursor-pointer transition-transform duration-200 hover:scale-125 active:scale-110"
+                    style={{
+                      animation: `hanakage-ofuda-float ${ofuda.dur} ${ofuda.delay} ease-in-out infinite`,
+                      filter: "drop-shadow(0 8px 14px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 8px rgba(185, 28, 28, 0.35))",
+                    }}
+                    onClick={(e) => handlePop(ofuda.id, "ofuda", e)}
+                    title="Cursed Ofuda Talisman – click to burn"
+                  >
+                    <img
+                      src="/images/courtyard/ofuda-yurei.png"
+                      alt="Cursed Ofuda Talisman"
+                      draggable={false}
+                      className="w-full h-auto object-contain select-none pointer-events-none"
+                    />
+                    <span
+                      className="absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2 font-serif font-black text-xs sm:text-sm pointer-events-none select-none"
+                      style={{
+                        color: "#991b1b",
+                        textShadow: "0 0 4px rgba(239,68,68,0.35)",
+                      }}
+                    >
+                      {ofuda.kanji}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+
+          {/* Wandering Blood-Crimson & Ghostly Onibi Spirit Flames */}
           {wisps.map((wisp) => {
             const isPopped = poppedIds.includes(wisp.id)
             const isBursting = burstingIds.includes(wisp.id)
@@ -363,14 +467,13 @@ function CourtyardAmbientParticles({
                   pointerEvents: isPopped ? "none" : "auto",
                 }}
               >
-                {/* Spirit Flame Shockwave Ring on click */}
                 {isBursting && (
                   <div
                     className="absolute inset-0 rounded-full pointer-events-none"
                     style={{
-                      border: "2px solid #c8b8ff",
-                      background: "radial-gradient(circle, rgba(255,150,70,0.45) 0%, rgba(200,184,255,0.25) 55%, transparent 75%)",
-                      boxShadow: "0 0 22px rgba(200,184,255,0.85)",
+                      border: "2px solid #ef4444",
+                      background: "radial-gradient(circle, rgba(255,110,60,0.52) 0%, rgba(185,28,28,0.28) 55%, transparent 75%)",
+                      boxShadow: "0 0 24px rgba(239,68,68,0.9)",
                       animation: "hanakage-wisp-burst 0.65s ease-out forwards",
                     }}
                   />
@@ -380,7 +483,7 @@ function CourtyardAmbientParticles({
                   <div
                     className="w-full h-full cursor-pointer transition-transform duration-200"
                     style={{
-                      transform: isWispHovered ? "scale(1.38)" : "scale(1)",
+                      transform: isWispHovered ? "scale(1.4)" : "scale(1)",
                     }}
                     onMouseEnter={() => {
                       setHoveredWispId(wisp.id)
@@ -388,7 +491,7 @@ function CourtyardAmbientParticles({
                     }}
                     onMouseLeave={() => setHoveredWispId((cur) => (cur === wisp.id ? null : cur))}
                     onClick={(e) => handlePop(wisp.id, "wisp", e)}
-                    title="Onibi Spirit Flame – hover to flare, click to unleash spirit gust"
+                    title="Cursed Onibi Flame – hover to flare, click to unleash blood ember gust"
                   >
                     <div
                       className="w-full h-full"
@@ -397,14 +500,14 @@ function CourtyardAmbientParticles({
                       }}
                     >
                       <img
-                        src="/images/gate/onibi-wisp.png"
+                        src={wisp.src}
                         alt="Onibi Spirit Flame"
                         draggable={false}
                         className="w-full h-full object-contain select-none pointer-events-none mix-blend-screen transition-all duration-200"
                         style={{
                           filter: isWispHovered
-                            ? "drop-shadow(0 0 22px rgba(210,190,255,0.98)) drop-shadow(0 0 10px rgba(255,140,65,0.65)) brightness(1.3)"
-                            : "drop-shadow(0 0 12px rgba(200,184,255,0.72))",
+                            ? "drop-shadow(0 0 24px rgba(239,68,68,0.98)) drop-shadow(0 0 10px rgba(255,180,100,0.7)) brightness(1.35)"
+                            : "drop-shadow(0 0 12px rgba(220,38,38,0.72))",
                         }}
                       />
                     </div>
@@ -506,9 +609,9 @@ function ClickRipple({
     <div
       className="absolute inset-0 rounded-full pointer-events-none z-50"
       style={{
-        border: `2.5px solid ${isDark ? "#c8b8ff" : "#b23a2e"}`,
+        border: `2.5px solid ${isDark ? "#dc2626" : "#b23a2e"}`,
         animation: "hanakage-ripple-expand 0.65s ease-out forwards",
-        boxShadow: `0 0 16px ${isDark ? "rgba(200,184,255,0.6)" : "rgba(178,58,46,0.5)"}`,
+        boxShadow: `0 0 18px ${isDark ? "rgba(220,38,38,0.75)" : "rgba(178,58,46,0.5)"}`,
       }}
       aria-hidden="true"
     />
@@ -575,6 +678,7 @@ export function ShrineCourtyard() {
   const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 })
   // Normalized -1..1 for sharper per-element parallax (like shoji-intro)
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 })
+  const [cursorPx, setCursorPx] = useState<{ x: number; y: number } | null>(null)
   const [introKey, setIntroKey] = useState(0)
   const [showIntro, setShowIntro] = useState(true)
   // Track which shrine just got clicked for ripple animation
@@ -614,6 +718,7 @@ export function ShrineCourtyard() {
       const x = (e.clientX / window.innerWidth - 0.5) * 20
       const y = (e.clientY / window.innerHeight - 0.5) * 15
       setMouseOffset({ x, y })
+      setCursorPx({ x: e.clientX, y: e.clientY })
       // Normalized -1..1
       setMousePos({
         x: (e.clientX / window.innerWidth - 0.5) * 2,
@@ -770,7 +875,7 @@ export function ShrineCourtyard() {
             backgroundImage: `repeating-radial-gradient(circle at 50% 36%, transparent 0, transparent 24px, currentColor 24px, currentColor 26px)`,
             maskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
             WebkitMaskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
-            color: isDark ? "rgba(122,111,163,0.6)" : "rgba(178,58,46,0.5)",
+            color: isDark ? "rgba(165,28,36,0.52)" : "rgba(178,58,46,0.5)",
             // Deepest background layer — moves slightly opposite to mouse (counter-parallax)
             transform: `translate(${px(-3)}, ${py(-2)})`,
             transition: "transform 1.2s ease-out",
@@ -778,7 +883,7 @@ export function ShrineCourtyard() {
           aria-hidden="true"
         />
 
-        {/* Warm Komorebi diagonal sunbeams (Hanami) vs Drifting Moonlight Mist (Yūrei) */}
+        {/* Warm Komorebi diagonal sunbeams (Hanami) vs Blood-Moon Fog & Darkness Veil (Yūrei) */}
         {!isDark ? (
           <div
             className="absolute inset-0 pointer-events-none z-[2]"
@@ -791,16 +896,28 @@ export function ShrineCourtyard() {
             aria-hidden="true"
           />
         ) : (
-          <div
-            className="absolute -inset-8 pointer-events-none z-[2]"
-            style={{
-              background:
-                "radial-gradient(ellipse 48% 36% at 24% 72%, rgba(138, 118, 198, 0.14) 0%, transparent 72%), radial-gradient(ellipse 50% 34% at 76% 28%, rgba(185, 165, 240, 0.11) 0%, transparent 74%), radial-gradient(ellipse 44% 28% at 62% 82%, rgba(217, 119, 46, 0.08) 0%, transparent 70%)",
-              filter: "blur(18px)",
-              animation: "hanakage-mist-flow 12s ease-in-out infinite",
-            }}
-            aria-hidden="true"
-          />
+          <>
+            <div
+              className="absolute -inset-8 pointer-events-none z-[2]"
+              style={{
+                background:
+                  "radial-gradient(ellipse 46% 36% at 50% 34%, rgba(127, 29, 29, 0.22) 0%, transparent 66%), radial-gradient(ellipse 48% 34% at 24% 76%, rgba(88, 16, 24, 0.24) 0%, transparent 72%), radial-gradient(ellipse 48% 34% at 78% 72%, rgba(62, 18, 32, 0.20) 0%, transparent 74%)",
+                filter: "blur(20px)",
+                animation: "hanakage-mist-flow 12s ease-in-out infinite",
+              }}
+              aria-hidden="true"
+            />
+            {/* Kaidan Darkness Veil & Cursor Lantern Flashlight */}
+            <div
+              className="fixed inset-0 pointer-events-none z-[16] transition-opacity duration-500"
+              style={{
+                background: cursorPx
+                  ? `radial-gradient(circle 280px at ${cursorPx.x}px ${cursorPx.y}px, rgba(185, 28, 28, 0.05) 0%, rgba(4, 2, 6, 0.36) 54%, rgba(2, 1, 3, 0.78) 100%)`
+                  : "radial-gradient(circle 340px at 50% 38%, rgba(127, 29, 29, 0.06) 0%, rgba(4, 2, 6, 0.45) 55%, rgba(2, 1, 3, 0.80) 100%)",
+              }}
+              aria-hidden="true"
+            />
+          </>
         )}
 
         {/* CelestialConstellation: Japanese mystical star map (Seishuku 星宿) dynamically tracking all artifacts */}
@@ -843,7 +960,7 @@ export function ShrineCourtyard() {
                     cy="100"
                     r="82"
                     fill="none"
-                    stroke={isDark ? "#c8b8ff" : "#b23a2e"}
+                    stroke={isDark ? "#dc2626" : "#b23a2e"}
                     strokeWidth="3.2"
                     strokeDasharray="430 70"
                     strokeLinecap="round"
@@ -896,7 +1013,7 @@ export function ShrineCourtyard() {
                   cy="100"
                   r="76"
                   fill="none"
-                  stroke={isDark ? "#c8b8ff" : "#b23a2e"}
+                  stroke={isDark ? "#dc2626" : "#b23a2e"}
                   strokeWidth="3.5"
                   strokeDasharray="400 80"
                   strokeLinecap="round"
@@ -952,7 +1069,7 @@ export function ShrineCourtyard() {
                   cy="100"
                   r="76"
                   fill="none"
-                  stroke={isDark ? "#c8b8ff" : "#b23a2e"}
+                  stroke={isDark ? "#dc2626" : "#b23a2e"}
                   strokeWidth="3.5"
                   strokeDasharray="400 80"
                   strokeLinecap="round"
@@ -1008,7 +1125,7 @@ export function ShrineCourtyard() {
                   cy="100"
                   r="76"
                   fill="none"
-                  stroke={isDark ? "#c8b8ff" : "#b23a2e"}
+                  stroke={isDark ? "#dc2626" : "#b23a2e"}
                   strokeWidth="3.5"
                   strokeDasharray="400 80"
                   strokeLinecap="round"
@@ -1064,7 +1181,7 @@ export function ShrineCourtyard() {
                   cy="100"
                   r="76"
                   fill="none"
-                  stroke={isDark ? "#c8b8ff" : "#b23a2e"}
+                  stroke={isDark ? "#dc2626" : "#b23a2e"}
                   strokeWidth="3.5"
                   strokeDasharray="400 80"
                   strokeLinecap="round"
@@ -1120,7 +1237,7 @@ export function ShrineCourtyard() {
                   cy="100"
                   r="76"
                   fill="none"
-                  stroke={isDark ? "#c8b8ff" : "#b23a2e"}
+                  stroke={isDark ? "#dc2626" : "#b23a2e"}
                   strokeWidth="3.5"
                   strokeDasharray="400 80"
                   strokeLinecap="round"
