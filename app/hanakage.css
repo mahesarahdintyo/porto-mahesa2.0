@@ -924,13 +924,19 @@ html.hanakage-flicker {
   100% { transform: scale(2.8); opacity: 0; }
 }
 
-/* Courtyard sakura petal drift */
-@keyframes hanakage-courtyard-petal {
-  0%   { transform: perspective(500px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg); opacity: 0; }
-  12%  { opacity: 0.85; }
-  50%  { transform: perspective(500px) translate3d(32px, 72px, 16px) rotateX(35deg) rotateY(130deg) rotateZ(95deg); opacity: 0.9; }
-  85%  { opacity: 0.65; }
-  100% { transform: perspective(500px) translate3d(60px, 140px, -8px) rotateX(65deg) rotateY(260deg) rotateZ(200deg); opacity: 0; }
+/* Courtyard Orizuru origami crane gentle flight & Kinpaku orb shimmer */
+@keyframes hanakage-courtyard-orizuru {
+  0%   { transform: perspective(500px) translate3d(0, 0, 0) rotateZ(-4deg) rotateY(-8deg); opacity: 0; }
+  14%  { opacity: 0.92; }
+  50%  { transform: perspective(500px) translate3d(38px, -22px, 14px) rotateZ(4deg) rotateY(10deg); opacity: 0.96; }
+  86%  { opacity: 0.88; }
+  100% { transform: perspective(500px) translate3d(78px, -42px, 0) rotateZ(-2deg) rotateY(-6deg); opacity: 0; }
+}
+
+@keyframes hanakage-courtyard-sunmote {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.95); opacity: 0.78; }
+  40%      { transform: translate3d(6px, -12px, 0) scale(1.12); opacity: 1; }
+  75%      { transform: translate3d(-4px, -6px, 0) scale(1); opacity: 0.86; }
 }
 
 /* Onibi wisp drift for dark mode courtyard */

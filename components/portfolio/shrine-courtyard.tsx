@@ -225,7 +225,7 @@ function CelestialConstellation({
   )
 }
 
-/** Ambient floating particles: sakura petals (light) or onibi wisps (dark) */
+/** Ambient floating elements: 3D Orizuru cranes & Kinpaku sun-orbs (light) or Onibi wisps (dark) */
 function CourtyardAmbientParticles({
   isDark,
   mouseOffset,
@@ -235,34 +235,30 @@ function CourtyardAmbientParticles({
 }) {
   const [poppedIds, setPoppedIds] = useState<number[]>([])
 
-  interface PetalItem {
-    id: number
-    top: string
-    left?: string
-    right?: string
-    dur: string
-    delay: string
-    scale: number
-    driftX: number
-    driftY: number
-  }
-
-  const petals: PetalItem[] = [
-    { id: 1, top: "12%",  left: "18%",  dur: "9s",   delay: "0s",   scale: 0.9, driftX: 35, driftY: 120 },
-    { id: 2, top: "8%",   right: "22%", dur: "11s",  delay: "2s",   scale: 1.1, driftX: -40, driftY: 140 },
-    { id: 3, top: "55%",  left: "8%",   dur: "8.5s", delay: "1.5s", scale: 0.8, driftX: 50, driftY: 90 },
-    { id: 4, top: "60%",  right: "12%", dur: "10s",  delay: "3s",   scale: 1.0, driftX: -30, driftY: 110 },
-    { id: 5, top: "30%",  left: "35%",  dur: "12s",  delay: "0.8s", scale: 0.85, driftX: 25, driftY: 130 },
-    { id: 6, top: "25%",  right: "38%", dur: "9.5s", delay: "4s",   scale: 1.05, driftX: -45, driftY: 100 },
-    { id: 7, top: "75%",  left: "28%",  dur: "8s",   delay: "2.5s", scale: 0.92, driftX: 40, driftY: 80 },
-    { id: 8, top: "80%",  right: "30%", dur: "11s",  delay: "1s",   scale: 0.88, driftX: -35, driftY: 90 },
+  const cranes = [
+    { id: 1, top: "16%", left: "24%",  dur: "12s",  delay: "0s",   scale: 0.92, flipX: 1,  driftMul: 16 },
+    { id: 2, top: "14%", right: "24%", dur: "13.5s",delay: "2.2s", scale: 0.88, flipX: -1, driftMul: -18 },
+    { id: 3, top: "64%", left: "19%",  dur: "11.5s",delay: "1.4s", scale: 0.84, flipX: 1,  driftMul: 14 },
+    { id: 4, top: "66%", right: "20%", dur: "14s",  delay: "3.1s", scale: 0.9,  flipX: -1, driftMul: -15 },
+    { id: 5, top: "32%", left: "34%",  dur: "15s",  delay: "4.5s", scale: 0.78, flipX: 1,  driftMul: 12 },
   ]
 
-  const handlePop = (id: number, e: React.MouseEvent) => {
+  const sunOrbs = [
+    { id: 101, top: "24%", left: "15%",  dur: "4.8s", delay: "0.3s", size: "w-7 h-7 sm:w-8 sm:h-8", driftMul: 20 },
+    { id: 102, top: "28%", right: "16%", dur: "5.4s", delay: "1.4s", size: "w-6 h-6 sm:w-8 sm:h-8", driftMul: -18 },
+    { id: 103, top: "54%", left: "30%",  dur: "5.0s", delay: "0.8s", size: "w-6 h-6 sm:w-7 sm:h-7", driftMul: 14 },
+    { id: 104, top: "56%", right: "30%", dur: "6.0s", delay: "2.1s", size: "w-6 h-6 sm:w-7 sm:h-7", driftMul: -16 },
+    { id: 105, top: "78%", left: "34%",  dur: "4.6s", delay: "1.8s", size: "w-7 h-7 sm:w-8 sm:h-8", driftMul: 12 },
+  ]
+
+  const handlePop = (id: number, kind: "crane" | "orb", e: React.MouseEvent) => {
     e.stopPropagation()
-    playZenSound("bamboo", isDark)
+    playZenSound(kind === "crane" ? "paper" : "chime", isDark)
+    if (kind === "crane") {
+      playZenSound("chime", isDark)
+    }
     setPoppedIds((p) => [...p, id])
-    setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== id)), 3000)
+    setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== id)), 2400)
   }
 
   return (
@@ -271,67 +267,111 @@ function CourtyardAmbientParticles({
         /* ── Dark: Interactive 3D Onibi Spirit Wisps ── */
         <>
           {[
-            { left: "14%", top: "30%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.5s", delay: "0s",   driftMul: 22 },
-            { left: "78%", top: "24%", size: "w-8 h-8 sm:w-10 sm:h-10", dur: "5.2s", delay: "1.2s", driftMul: -18 },
-            { left: "22%", top: "67%", size: "w-8 h-8 sm:w-9 sm:h-9",  dur: "6.0s", delay: "0.6s", driftMul: 15 },
-            { left: "82%", top: "61%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.8s", delay: "2.0s", driftMul: -20 },
-          ].map((wisp, i) => (
-            <div
-              key={i}
-              className={`absolute ${wisp.size} cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125 active:scale-110`}
-              style={{
-                left: wisp.left,
-                top: wisp.top,
-                transform: `translate(${mouseOffset.x * wisp.driftMul * 0.05}px, ${mouseOffset.y * wisp.driftMul * 0.04}px)`,
-                animation: `hanakage-courtyard-wisp ${wisp.dur} ease-in-out ${wisp.delay} infinite`,
-              }}
-              onClick={(e) => {
-                e.stopPropagation()
-                playZenSound("flame", true)
-              }}
-              title="Onibi Spirit Wisp"
-            >
-              <img
-                src="/images/gate/onibi-wisp.png"
-                alt="Onibi Spirit Wisp"
-                draggable={false}
-                className="w-full h-full object-contain select-none pointer-events-none mix-blend-screen"
+            { id: 201, left: "14%", top: "30%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.5s", delay: "0s",   driftMul: 22 },
+            { id: 202, left: "78%", top: "24%", size: "w-8 h-8 sm:w-10 sm:h-10", dur: "5.2s", delay: "1.2s", driftMul: -18 },
+            { id: 203, left: "22%", top: "67%", size: "w-8 h-8 sm:w-9 sm:h-9",  dur: "6.0s", delay: "0.6s", driftMul: 15 },
+            { id: 204, left: "82%", top: "61%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.8s", delay: "2.0s", driftMul: -20 },
+          ].map((wisp) => {
+            if (poppedIds.includes(wisp.id)) return null
+            return (
+              <div
+                key={wisp.id}
+                className={`absolute ${wisp.size} cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125 active:scale-110`}
                 style={{
-                  filter: "drop-shadow(0 0 12px rgba(200,184,255,0.72))",
+                  left: wisp.left,
+                  top: wisp.top,
+                  transform: `translate(${mouseOffset.x * wisp.driftMul * 0.05}px, ${mouseOffset.y * wisp.driftMul * 0.04}px)`,
+                  animation: `hanakage-courtyard-wisp ${wisp.dur} ease-in-out ${wisp.delay} infinite`,
                 }}
-              />
-            </div>
-          ))}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  playZenSound("flame", true)
+                  setPoppedIds((p) => [...p, wisp.id])
+                  setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== wisp.id)), 2000)
+                }}
+                title="Onibi Spirit Wisp – click to disperse"
+              >
+                <img
+                  src="/images/gate/onibi-wisp.png"
+                  alt="Onibi Spirit Wisp"
+                  draggable={false}
+                  className="w-full h-full object-contain select-none pointer-events-none mix-blend-screen"
+                  style={{
+                    filter: "drop-shadow(0 0 12px rgba(200,184,255,0.72))",
+                  }}
+                />
+              </div>
+            )
+          })}
         </>
       ) : (
-        /* ── Light: Interactive 3D Drifting Sakura Petals ── */
+        /* ── Light: Interactive 3D Origami Orizuru Cranes & Kinpaku Sun-Orbs ── */
         <>
-          {petals.map((petal) => {
-            if (poppedIds.includes(petal.id)) return null
+          {cranes.map((crane) => {
+            const isPopped = poppedIds.includes(crane.id)
+            if (isPopped) return null
             const pos: React.CSSProperties = {
-              top: petal.top,
-              left: petal.left,
-              right: petal.right,
+              top: crane.top,
+              left: crane.left,
+              right: crane.right,
             }
             return (
               <div
-                key={petal.id}
-                className="absolute cursor-pointer pointer-events-auto opacity-90 hover:opacity-100 hover:scale-150 active:scale-125 transition-transform duration-200"
+                key={crane.id}
+                className="absolute cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125 active:scale-110"
                 style={{
                   ...pos,
-                  transform: `scale(${petal.scale}) translate(${mouseOffset.x * 0.55}px, ${mouseOffset.y * 0.45}px)`,
-                  animation: `hanakage-courtyard-petal ${petal.dur} ${petal.delay} ease-in-out infinite`,
+                  transform: `scale(${crane.scale}) translate(${mouseOffset.x * crane.driftMul * 0.06}px, ${mouseOffset.y * crane.driftMul * 0.05}px)`,
                 }}
-                onClick={(e) => handlePop(petal.id, e)}
-                title="Sakura petal – click to pop"
+                onClick={(e) => handlePop(crane.id, "crane", e)}
+                title="Orizuru Paper Crane – click to chime & send aloft"
+              >
+                <div
+                  style={{
+                    animation: `hanakage-courtyard-orizuru ${crane.dur} ${crane.delay} ease-in-out infinite`,
+                  }}
+                >
+                  <img
+                    src="/images/courtyard/orizuru-hanami.png"
+                    alt="3D Orizuru Origami Crane"
+                    draggable={false}
+                    className="w-9 h-7 sm:w-11 sm:h-8 object-contain select-none pointer-events-none"
+                    style={{
+                      transform: `scaleX(${crane.flipX})`,
+                      filter: "drop-shadow(0 6px 10px rgba(96, 58, 28, 0.25))",
+                    }}
+                  />
+                </div>
+              </div>
+            )
+          })}
+
+          {sunOrbs.map((orb) => {
+            const isPopped = poppedIds.includes(orb.id)
+            if (isPopped) return null
+            const pos: React.CSSProperties = {
+              top: orb.top,
+              left: orb.left,
+              right: orb.right,
+            }
+            return (
+              <div
+                key={orb.id}
+                className={`absolute ${orb.size} cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-150 active:scale-125`}
+                style={{
+                  ...pos,
+                  transform: `translate(${mouseOffset.x * orb.driftMul * 0.05}px, ${mouseOffset.y * orb.driftMul * 0.04}px)`,
+                }}
+                onClick={(e) => handlePop(orb.id, "orb", e)}
+                title="Kinpaku Sun Spark – click to chime"
               >
                 <img
-                  src="/images/gate/sakura-petal.png"
-                  alt="Sakura petal"
+                  src="/images/courtyard/kinpaku-orb.png"
+                  alt="Kinpaku Sun Spark"
                   draggable={false}
-                  className="w-5 h-5 sm:w-6 sm:h-6 object-contain select-none pointer-events-none"
+                  className="w-full h-full object-contain select-none pointer-events-none"
                   style={{
-                    filter: "drop-shadow(0 4px 6px rgba(130, 50, 65, 0.25))",
+                    animation: `hanakage-courtyard-sunmote ${orb.dur} ${orb.delay} ease-in-out infinite`,
                   }}
                 />
               </div>
@@ -627,6 +667,20 @@ export function ShrineCourtyard() {
           }}
           aria-hidden="true"
         />
+
+        {/* Warm Komorebi diagonal sunbeams across sunlit Hanami courtyard */}
+        {!isDark && (
+          <div
+            className="absolute inset-0 pointer-events-none z-[2]"
+            style={{
+              background:
+                "linear-gradient(122deg, rgba(255, 224, 152, 0.22) 4%, transparent 26%, rgba(255, 232, 178, 0.16) 48%, transparent 68%, rgba(255, 218, 148, 0.14) 88%)",
+              transform: `translate(${px(-2)}, ${py(-1.5)})`,
+              transition: "transform 1s ease-out",
+            }}
+            aria-hidden="true"
+          />
+        )}
 
         {/* CelestialConstellation: Japanese mystical star map (Seishuku 星宿) dynamically tracking all artifacts */}
         <CelestialConstellation

@@ -11,25 +11,40 @@ interface Particle {
   size: number
   rotation: number
   rotationSpeed: number
+  tumble: number
+  tumbleSpeed: number
   swayOffset: number
   swaySpeed: number
   layer: 0 | 1 | 2
   hue: string
-  wilted: boolean
-  ember: boolean
+  kind: "goldleaf" | "sunmote" | "ashflake" | "spiritmote" | "ember"
 }
 
-const SAKURA_COLORS = ["#FFD9E3", "#FFC2D1", "#FBB6C6", "#FFF5F7"]
-const WILTED_COLORS = ["#6b4a52", "#4f3a3f", "#7a5a5f"]
+const KINPAKU_COLORS = ["#D9A13B", "#E8BE5E", "#C88A2B", "#F3D98B"]
+const YUREI_ASH_COLORS = ["#5a5068", "#7a6fa3", "#433b4d", "#9387bd"]
 
-function drawPetal(ctx: CanvasRenderingContext2D, size: number, color: string) {
+function drawFoilFlake(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  color: string,
+  glintColor: string,
+  tumble: number
+) {
+  const tilt = Math.cos(tumble)
+  const scaleY = Math.max(0.22, Math.abs(tilt))
+  ctx.save()
+  ctx.scale(1, scaleY)
+
   ctx.beginPath()
-  ctx.moveTo(0, -size)
-  ctx.bezierCurveTo(size * 0.9, -size * 0.6, size * 0.9, size * 0.4, 0, size)
-  ctx.bezierCurveTo(-size * 0.9, size * 0.4, -size * 0.9, -size * 0.6, 0, -size)
+  ctx.moveTo(0, -size * 0.85)
+  ctx.lineTo(size * 0.72, -size * 0.12)
+  ctx.lineTo(size * 0.18, size * 0.82)
+  ctx.lineTo(-size * 0.68, size * 0.14)
   ctx.closePath()
-  ctx.fillStyle = color
+
+  ctx.fillStyle = Math.abs(tilt) > 0.84 ? glintColor : color
   ctx.fill()
+  ctx.restore()
 }
 
 export function ParticleCanvas() {
@@ -66,33 +81,88 @@ export function ParticleCanvas() {
     resize()
     window.addEventListener("resize", resize)
 
-    const count = reducedMotion ? 0 : lowPower ? 40 : 80
+    const count = reducedMotion ? 0 : lowPower ? 38 : 74
     let particles: Particle[] = []
 
     function spawn(): Particle {
-      const layer = (Math.floor(Math.random() * 3) as 0 | 1 | 2)
+      const layer = Math.floor(Math.random() * 3) as 0 | 1 | 2
       const isDark = themeRef.current === "yurei"
-      const ember = isDark && Math.random() < 0.22
-      const wilted = isDark && !ember && Math.random() < 0.5
-      const baseSize = layer === 0 ? 4 + Math.random() * 3 : layer === 1 ? 6 + Math.random() * 4 : 9 + Math.random() * 5
+
+      if (isDark) {
+        const roll = Math.random()
+        const kind: Particle["kind"] =
+          roll < 0.22 ? "ember" : roll < 0.44 ? "spiritmote" : "ashflake"
+
+        const baseSize =
+          kind === "ashflake"
+            ? layer === 0
+              ? 3.0 + Math.random() * 2.0
+              : layer === 1
+                ? 4.4 + Math.random() * 2.4
+                : 6.0 + Math.random() * 2.8
+            : layer === 0
+              ? 2.2 + Math.random() * 1.8
+              : layer === 1
+                ? 3.2 + Math.random() * 2.0
+                : 4.5 + Math.random() * 2.4
+
+        return {
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 0.28,
+          vy:
+            kind === "ashflake"
+              ? (0.18 + Math.random() * 0.34) * (layer + 1) * 0.5
+              : -(0.14 + Math.random() * 0.26) * (layer + 1) * 0.48,
+          size: baseSize,
+          rotation: Math.random() * Math.PI * 2,
+          rotationSpeed: (Math.random() - 0.5) * 0.022,
+          tumble: Math.random() * Math.PI * 2,
+          tumbleSpeed: 0.022 + Math.random() * 0.032,
+          swayOffset: Math.random() * Math.PI * 2,
+          swaySpeed: 0.4 + Math.random() * 0.5,
+          layer,
+          hue:
+            kind === "ember"
+              ? "#D9772E"
+              : kind === "spiritmote"
+                ? "#C8B8FF"
+                : YUREI_ASH_COLORS[Math.floor(Math.random() * YUREI_ASH_COLORS.length)],
+          kind,
+        }
+      }
+
+      // Hanami (light mode): interactive Kinpaku gold-leaf flakes & Komorebi sun motes
+      const isSunMote = Math.random() < 0.32
+      const baseSize = isSunMote
+        ? layer === 0
+          ? 2.2 + Math.random() * 1.8
+          : layer === 1
+            ? 3.2 + Math.random() * 2.2
+            : 4.5 + Math.random() * 2.5
+        : layer === 0
+          ? 3.2 + Math.random() * 2.0
+          : layer === 1
+            ? 4.6 + Math.random() * 2.6
+            : 6.2 + Math.random() * 3.0
+
       return {
         x: Math.random() * width,
-        y: Math.random() * height - height,
-        vx: (Math.random() - 0.5) * 0.3,
-        vy: (0.25 + Math.random() * 0.4) * (layer + 1) * 0.6 * (ember ? -0.6 : 1),
+        y: Math.random() * height,
+        vx: (Math.random() - 0.5) * 0.25,
+        vy: isSunMote
+          ? -(0.12 + Math.random() * 0.22) * (layer + 1) * 0.45
+          : (0.18 + Math.random() * 0.32) * (layer + 1) * 0.5,
         size: baseSize,
         rotation: Math.random() * Math.PI * 2,
-        rotationSpeed: (Math.random() - 0.5) * 0.02,
+        rotationSpeed: (Math.random() - 0.5) * 0.025,
+        tumble: Math.random() * Math.PI * 2,
+        tumbleSpeed: 0.025 + Math.random() * 0.035,
         swayOffset: Math.random() * Math.PI * 2,
-        swaySpeed: 0.4 + Math.random() * 0.5,
+        swaySpeed: 0.45 + Math.random() * 0.55,
         layer,
-        hue: ember
-          ? "#D9772E"
-          : wilted
-            ? WILTED_COLORS[Math.floor(Math.random() * WILTED_COLORS.length)]
-            : SAKURA_COLORS[Math.floor(Math.random() * SAKURA_COLORS.length)],
-        wilted,
-        ember,
+        hue: KINPAKU_COLORS[Math.floor(Math.random() * KINPAKU_COLORS.length)],
+        kind: isSunMote ? "sunmote" : "goldleaf",
       }
     }
 
@@ -136,7 +206,6 @@ export function ParticleCanvas() {
     modalObserver.observe(document.body, { childList: true, subtree: false })
 
     function frame(now: number) {
-      // Skip drawing while modal is open — frees main thread for smooth scroll
       if (paused) {
         rafId = requestAnimationFrame(frame)
         return
@@ -157,7 +226,7 @@ export function ParticleCanvas() {
       safeCtx.clearRect(0, 0, width, height)
 
       const isDark = themeRef.current === "yurei"
-      const repulseRadius = isDark ? 130 : 145
+      const repulseRadius = isDark ? 140 : 150
 
       for (const p of particles) {
         const t = now / 1000
@@ -167,19 +236,22 @@ export function ParticleCanvas() {
           const dy = p.y - mouse.y
           const dist = Math.sqrt(dx * dx + dy * dy)
           if (dist < repulseRadius && dist > 0.01) {
-            const force = (1 - dist / repulseRadius) * (isDark ? 0.9 : 0.55)
+            const force = (1 - dist / repulseRadius) * (isDark ? 0.85 : 0.68)
             p.vx += (dx / dist) * force
             p.vy += (dy / dist) * force
           }
         }
 
         p.vx *= 0.94
-        p.vy = p.vy * 0.985 + (p.ember ? -0.002 : 0.0025) * (p.layer + 1)
+        const rises =
+          p.kind === "ember" || p.kind === "sunmote" || p.kind === "spiritmote"
+        p.vy = p.vy * 0.985 + (rises ? -0.0018 : 0.0022) * (p.layer + 1)
 
-        const sway = Math.sin(t * p.swaySpeed + p.swayOffset) * (isDark ? 0.25 : 0.55)
+        const sway = Math.sin(t * p.swaySpeed + p.swayOffset) * (isDark ? 0.34 : 0.48)
         p.x += p.vx + sway + windGust
         p.y += p.vy
         p.rotation += p.rotationSpeed
+        p.tumble += p.tumbleSpeed
 
         if (p.y > height + 40) {
           p.y = -40
@@ -191,13 +263,12 @@ export function ParticleCanvas() {
         if (p.x > width + 40) p.x = -40
         if (p.x < -40) p.x = width + 40
 
-        const depthAlpha = p.layer === 0 ? 0.38 : p.layer === 1 ? 0.72 : 1
+        const depthAlpha = p.layer === 0 ? 0.42 : p.layer === 1 ? 0.72 : 0.94
         safeCtx.save()
         safeCtx.globalAlpha = depthAlpha
         safeCtx.translate(p.x, p.y)
-        safeCtx.rotate(p.rotation)
 
-        if (p.ember) {
+        if (p.kind === "ember") {
           const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, p.size * 1.8)
           glow.addColorStop(0, "rgba(217, 119, 46, 0.9)")
           glow.addColorStop(1, "rgba(217, 119, 46, 0)")
@@ -205,8 +276,34 @@ export function ParticleCanvas() {
           safeCtx.beginPath()
           safeCtx.arc(0, 0, p.size * 1.8, 0, Math.PI * 2)
           safeCtx.fill()
+        } else if (p.kind === "spiritmote") {
+          const pulse = 0.72 + 0.28 * Math.sin(t * 2.4 + p.swayOffset)
+          const r = p.size * 2.2 * pulse
+          const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, r)
+          glow.addColorStop(0, "rgba(226, 214, 255, 0.92)")
+          glow.addColorStop(0.45, "rgba(154, 134, 216, 0.48)")
+          glow.addColorStop(1, "rgba(154, 134, 216, 0)")
+          safeCtx.fillStyle = glow
+          safeCtx.beginPath()
+          safeCtx.arc(0, 0, r, 0, Math.PI * 2)
+          safeCtx.fill()
+        } else if (p.kind === "sunmote") {
+          const pulse = 0.75 + 0.25 * Math.sin(t * 2.2 + p.swayOffset)
+          const r = p.size * 2.2 * pulse
+          const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, r)
+          glow.addColorStop(0, "rgba(255, 245, 200, 0.95)")
+          glow.addColorStop(0.45, "rgba(228, 174, 68, 0.55)")
+          glow.addColorStop(1, "rgba(228, 174, 68, 0)")
+          safeCtx.fillStyle = glow
+          safeCtx.beginPath()
+          safeCtx.arc(0, 0, r, 0, Math.PI * 2)
+          safeCtx.fill()
+        } else if (p.kind === "goldleaf") {
+          safeCtx.rotate(p.rotation)
+          drawFoilFlake(safeCtx, p.size, p.hue, "#FFF3C4", p.tumble)
         } else {
-          drawPetal(safeCtx, p.size, p.hue)
+          safeCtx.rotate(p.rotation)
+          drawFoilFlake(safeCtx, p.size, p.hue, "#DCD0FF", p.tumble)
         }
         safeCtx.restore()
       }
@@ -226,7 +323,7 @@ export function ParticleCanvas() {
       window.removeEventListener("pointerleave", handlePointerLeave)
       window.removeEventListener("hanakage:wind", handleWindGust)
     }
-  }, [])
+  }, [theme])
 
   return (
     <canvas
