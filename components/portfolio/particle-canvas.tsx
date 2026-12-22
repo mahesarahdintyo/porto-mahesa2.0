@@ -18,6 +18,8 @@ interface Particle {
   layer: 0 | 1 | 2
   hue: string
   kind: "goldleaf" | "sunmote" | "ashflake" | "spiritmote" | "ember"
+  life?: number
+  maxLife?: number
 }
 
 const KINPAKU_COLORS = ["#D9A13B", "#E8BE5E", "#C88A2B", "#F3D98B"]
@@ -187,6 +189,46 @@ export function ParticleCanvas() {
     let last = performance.now()
     let rafId = 0
 
+    function spawnBurst(bx: number, by: number, countBurst = 14) {
+      const isDark = themeRef.current === "yurei"
+      for (let i = 0; i < countBurst; i++) {
+        const ang = (Math.PI * 2 * i) / countBurst + (Math.random() - 0.5) * 0.45
+        const spd = 1.4 + Math.random() * 3.0
+        const isSpirit = isDark ? i % 2 === 0 : false
+        particles.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - (isDark ? 1.1 : 0.6),
+          size: 2.5 + Math.random() * 3.2,
+          rotation: Math.random() * Math.PI * 2,
+          rotationSpeed: (Math.random() - 0.5) * 0.08,
+          tumble: Math.random() * Math.PI * 2,
+          tumbleSpeed: 0.06,
+          swayOffset: Math.random() * Math.PI * 2,
+          swaySpeed: 0.9,
+          layer: 2,
+          hue: isDark ? (isSpirit ? "#C8B8FF" : "#FF8A3D") : "#F4D078",
+          kind: isDark ? (isSpirit ? "spiritmote" : "ember") : "sunmote",
+          life: 1.0,
+          maxLife: 1.0,
+        })
+      }
+    }
+
+    function handleSparkBurst(e: Event) {
+      const ce = e as CustomEvent<{ x?: number; y?: number; count?: number }>
+      if (typeof ce.detail?.x === "number" && typeof ce.detail?.y === "number") {
+        spawnBurst(ce.detail.x, ce.detail.y, ce.detail.count ?? 14)
+      }
+    }
+
+    function handlePointerDown(e: PointerEvent) {
+      if (themeRef.current === "yurei" && !paused) {
+        spawnBurst(e.clientX, e.clientY, 8)
+      }
+    }
+
     function handleWindGust(e: Event) {
       const ce = e as CustomEvent<{ dir?: number; speed?: number }>
       const dir = ce.detail?.dir ?? 1
@@ -197,6 +239,8 @@ export function ParticleCanvas() {
       }, 1000)
     }
     window.addEventListener("hanakage:wind", handleWindGust)
+    window.addEventListener("hanakage:sparkburst", handleSparkBurst)
+    window.addEventListener("pointerdown", handlePointerDown, { passive: true })
 
     // Pause when shrine chamber modal is open — particles hidden behind it anyway
     let paused = false
@@ -228,17 +272,32 @@ export function ParticleCanvas() {
       const isDark = themeRef.current === "yurei"
       const repulseRadius = isDark ? 140 : 150
 
-      for (const p of particles) {
+      for (let idx = particles.length - 1; idx >= 0; idx--) {
+        const p = particles[idx]
         const t = now / 1000
 
+        if (typeof p.life === "number") {
+          p.life -= 0.022
+          if (p.life <= 0) {
+            particles.splice(idx, 1)
+            continue
+          }
+        }
+
+        let proximity = 0
         if (mouse.active) {
           const dx = p.x - mouse.x
           const dy = p.y - mouse.y
           const dist = Math.sqrt(dx * dx + dy * dy)
           if (dist < repulseRadius && dist > 0.01) {
-            const force = (1 - dist / repulseRadius) * (isDark ? 0.85 : 0.68)
-            p.vx += (dx / dist) * force
-            p.vy += (dy / dist) * force
+            proximity = 1 - dist / repulseRadius
+            const nx = dx / dist
+            const ny = dy / dist
+            const force = proximity * (isDark ? 0.85 : 0.68)
+            // Add gentle swirling vortex in dark mode so embers dance around cursor
+            const swirl = isDark ? proximity * 0.42 : 0
+            p.vx += nx * force - ny * swirl
+            p.vy += ny * force + nx * swirl
           }
         }
 
@@ -253,35 +312,41 @@ export function ParticleCanvas() {
         p.rotation += p.rotationSpeed
         p.tumble += p.tumbleSpeed
 
-        if (p.y > height + 40) {
-          p.y = -40
-          p.x = Math.random() * width
+        if (typeof p.life !== "number") {
+          if (p.y > height + 40) {
+            p.y = -40
+            p.x = Math.random() * width
+          }
+          if (p.y < -60) {
+            p.y = height + 40
+          }
+          if (p.x > width + 40) p.x = -40
+          if (p.x < -40) p.x = width + 40
         }
-        if (p.y < -60) {
-          p.y = height + 40
-        }
-        if (p.x > width + 40) p.x = -40
-        if (p.x < -40) p.x = width + 40
 
-        const depthAlpha = p.layer === 0 ? 0.42 : p.layer === 1 ? 0.72 : 0.94
+        const lifeFade = typeof p.life === "number" ? Math.max(0, p.life) : 1
+        const depthAlpha = (p.layer === 0 ? 0.42 : p.layer === 1 ? 0.72 : 0.94) * lifeFade
+        const flareScale = isDark && proximity > 0 ? 1 + proximity * 0.75 : 1
         safeCtx.save()
         safeCtx.globalAlpha = depthAlpha
         safeCtx.translate(p.x, p.y)
 
         if (p.kind === "ember") {
-          const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, p.size * 1.8)
-          glow.addColorStop(0, "rgba(217, 119, 46, 0.9)")
+          const r = p.size * 1.9 * flareScale
+          const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, r)
+          glow.addColorStop(0, proximity > 0.2 ? "rgba(255, 224, 150, 0.98)" : "rgba(235, 134, 52, 0.92)")
+          glow.addColorStop(0.5, "rgba(217, 119, 46, 0.48)")
           glow.addColorStop(1, "rgba(217, 119, 46, 0)")
           safeCtx.fillStyle = glow
           safeCtx.beginPath()
-          safeCtx.arc(0, 0, p.size * 1.8, 0, Math.PI * 2)
+          safeCtx.arc(0, 0, r, 0, Math.PI * 2)
           safeCtx.fill()
         } else if (p.kind === "spiritmote") {
           const pulse = 0.72 + 0.28 * Math.sin(t * 2.4 + p.swayOffset)
-          const r = p.size * 2.2 * pulse
+          const r = p.size * 2.2 * pulse * flareScale
           const glow = safeCtx.createRadialGradient(0, 0, 0, 0, 0, r)
-          glow.addColorStop(0, "rgba(226, 214, 255, 0.92)")
-          glow.addColorStop(0.45, "rgba(154, 134, 216, 0.48)")
+          glow.addColorStop(0, proximity > 0.2 ? "rgba(255, 255, 255, 0.98)" : "rgba(226, 214, 255, 0.92)")
+          glow.addColorStop(0.45, "rgba(154, 134, 216, 0.52)")
           glow.addColorStop(1, "rgba(154, 134, 216, 0)")
           safeCtx.fillStyle = glow
           safeCtx.beginPath()
@@ -322,6 +387,8 @@ export function ParticleCanvas() {
       window.removeEventListener("pointermove", handlePointerMove)
       window.removeEventListener("pointerleave", handlePointerLeave)
       window.removeEventListener("hanakage:wind", handleWindGust)
+      window.removeEventListener("hanakage:sparkburst", handleSparkBurst)
+      window.removeEventListener("pointerdown", handlePointerDown)
     }
   }, [theme])
 

@@ -225,7 +225,7 @@ function CelestialConstellation({
   )
 }
 
-/** Ambient floating elements: 3D Orizuru cranes & Kinpaku sun-orbs (light) or Onibi wisps (dark) */
+/** Ambient floating elements: 3D Orizuru cranes & Kinpaku sun-orbs (light) or wandering Onibi flames & Ghost Orizuru (dark) */
 function CourtyardAmbientParticles({
   isDark,
   mouseOffset,
@@ -234,6 +234,8 @@ function CourtyardAmbientParticles({
   mouseOffset: { x: number; y: number }
 }) {
   const [poppedIds, setPoppedIds] = useState<number[]>([])
+  const [burstingIds, setBurstingIds] = useState<number[]>([])
+  const [hoveredWispId, setHoveredWispId] = useState<number | null>(null)
 
   const cranes = [
     { id: 1, top: "16%", left: "24%",  dur: "12s",  delay: "0s",   scale: 0.92, flipX: 1,  driftMul: 16 },
@@ -241,6 +243,13 @@ function CourtyardAmbientParticles({
     { id: 3, top: "64%", left: "19%",  dur: "11.5s",delay: "1.4s", scale: 0.84, flipX: 1,  driftMul: 14 },
     { id: 4, top: "66%", right: "20%", dur: "14s",  delay: "3.1s", scale: 0.9,  flipX: -1, driftMul: -15 },
     { id: 5, top: "32%", left: "34%",  dur: "15s",  delay: "4.5s", scale: 0.78, flipX: 1,  driftMul: 12 },
+  ]
+
+  const darkCranes = [
+    { id: 301, top: "17%", left: "25%",  dur: "13s",  delay: "0.4s", scale: 0.88, flipX: 1,  driftMul: 15 },
+    { id: 302, top: "16%", right: "25%", dur: "14.5s",delay: "2.8s", scale: 0.84, flipX: -1, driftMul: -16 },
+    { id: 303, top: "66%", left: "21%",  dur: "12.5s",delay: "1.6s", scale: 0.82, flipX: 1,  driftMul: 14 },
+    { id: 304, top: "65%", right: "22%", dur: "15s",  delay: "3.6s", scale: 0.86, flipX: -1, driftMul: -14 },
   ]
 
   const sunOrbs = [
@@ -251,55 +260,156 @@ function CourtyardAmbientParticles({
     { id: 105, top: "78%", left: "34%",  dur: "4.6s", delay: "1.8s", size: "w-7 h-7 sm:w-8 sm:h-8", driftMul: 12 },
   ]
 
-  const handlePop = (id: number, kind: "crane" | "orb", e: React.MouseEvent) => {
+  const wisps = [
+    { id: 201, left: "15%", top: "30%", size: "w-10 h-10 sm:w-12 sm:h-12", anim: "hanakage-courtyard-wisp-a", dur: "8.2s", delay: "0s",   driftMul: 24 },
+    { id: 202, left: "77%", top: "25%", size: "w-9 h-9 sm:w-11 sm:h-11",   anim: "hanakage-courtyard-wisp-b", dur: "9.4s", delay: "1.2s", driftMul: -22 },
+    { id: 203, left: "24%", top: "66%", size: "w-9 h-9 sm:w-10 sm:h-10",   anim: "hanakage-courtyard-wisp-b", dur: "7.8s", delay: "0.6s", driftMul: 18 },
+    { id: 204, left: "78%", top: "61%", size: "w-10 h-10 sm:w-12 sm:h-12", anim: "hanakage-courtyard-wisp-a", dur: "8.8s", delay: "2.0s", driftMul: -20 },
+    { id: 205, left: "32%", top: "23%", size: "w-8 h-8 sm:w-10 sm:h-10",   anim: "hanakage-courtyard-wisp-a", dur: "10.2s",delay: "1.5s", driftMul: 16 },
+    { id: 206, left: "63%", top: "72%", size: "w-8 h-8 sm:w-10 sm:h-10",   anim: "hanakage-courtyard-wisp-b", dur: "9.6s", delay: "2.7s", driftMul: -16 },
+  ]
+
+  const handlePop = (id: number, kind: "crane" | "orb" | "wisp", e: React.MouseEvent) => {
     e.stopPropagation()
-    playZenSound(kind === "crane" ? "paper" : "chime", isDark)
-    if (kind === "crane") {
-      playZenSound("chime", isDark)
+    if (kind === "wisp") {
+      playZenSound("flame", true)
+      playZenSound("chime", true)
+      setBurstingIds((b) => [...b, id])
+      window.dispatchEvent(
+        new CustomEvent("hanakage:sparkburst", {
+          detail: { x: e.clientX, y: e.clientY, count: 16 },
+        })
+      )
+      window.dispatchEvent(
+        new CustomEvent("hanakage:wind", {
+          detail: { dir: e.clientX < window.innerWidth / 2 ? 1 : -1, speed: 3.6 },
+        })
+      )
+      setTimeout(() => {
+        setBurstingIds((b) => b.filter((x) => x !== id))
+      }, 650)
+    } else {
+      playZenSound(kind === "crane" ? "paper" : "chime", isDark)
+      if (kind === "crane") {
+        playZenSound("chime", isDark)
+        if (isDark) {
+          window.dispatchEvent(
+            new CustomEvent("hanakage:sparkburst", {
+              detail: { x: e.clientX, y: e.clientY, count: 10 },
+            })
+          )
+        }
+      }
     }
     setPoppedIds((p) => [...p, id])
-    setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== id)), 2400)
+    setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== id)), 2200)
   }
 
   return (
     <div className="absolute inset-0 pointer-events-none z-[15] overflow-hidden">
       {isDark ? (
-        /* ── Dark: Interactive 3D Onibi Spirit Wisps ── */
+        /* ── Dark: Wandering Interactive 3D Onibi Spirit Flames & Gliding Ghost Orizuru Cranes ── */
         <>
-          {[
-            { id: 201, left: "14%", top: "30%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.5s", delay: "0s",   driftMul: 22 },
-            { id: 202, left: "78%", top: "24%", size: "w-8 h-8 sm:w-10 sm:h-10", dur: "5.2s", delay: "1.2s", driftMul: -18 },
-            { id: 203, left: "22%", top: "67%", size: "w-8 h-8 sm:w-9 sm:h-9",  dur: "6.0s", delay: "0.6s", driftMul: 15 },
-            { id: 204, left: "82%", top: "61%", size: "w-9 h-9 sm:w-11 sm:h-11", dur: "4.8s", delay: "2.0s", driftMul: -20 },
-          ].map((wisp) => {
-            if (poppedIds.includes(wisp.id)) return null
+          {darkCranes.map((crane) => {
+            if (poppedIds.includes(crane.id)) return null
+            const pos: React.CSSProperties = {
+              top: crane.top,
+              left: crane.left,
+              right: crane.right,
+            }
+            return (
+              <div
+                key={crane.id}
+                className="absolute cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125 active:scale-110"
+                style={{
+                  ...pos,
+                  transform: `scale(${crane.scale}) translate(${mouseOffset.x * crane.driftMul * 0.06}px, ${mouseOffset.y * crane.driftMul * 0.05}px)`,
+                }}
+                onClick={(e) => handlePop(crane.id, "crane", e)}
+                title="Yūrei Ghost Orizuru – click to scatter into spirit sparks"
+              >
+                <div
+                  style={{
+                    animation: `hanakage-courtyard-orizuru ${crane.dur} ${crane.delay} ease-in-out infinite`,
+                  }}
+                >
+                  <img
+                    src="/images/courtyard/orizuru-yurei.png"
+                    alt="3D Ghost Orizuru Origami Crane"
+                    draggable={false}
+                    className="w-9 h-7 sm:w-11 sm:h-8 object-contain select-none pointer-events-none"
+                    style={{
+                      transform: `scaleX(${crane.flipX})`,
+                      filter: "drop-shadow(0 6px 12px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 8px rgba(180, 160, 240, 0.35))",
+                    }}
+                  />
+                </div>
+              </div>
+            )
+          })}
+
+          {wisps.map((wisp) => {
+            const isPopped = poppedIds.includes(wisp.id)
+            const isBursting = burstingIds.includes(wisp.id)
+            const isWispHovered = hoveredWispId === wisp.id
             return (
               <div
                 key={wisp.id}
-                className={`absolute ${wisp.size} cursor-pointer pointer-events-auto transition-transform duration-300 hover:scale-125 active:scale-110`}
+                className={`absolute ${wisp.size}`}
                 style={{
                   left: wisp.left,
                   top: wisp.top,
-                  transform: `translate(${mouseOffset.x * wisp.driftMul * 0.05}px, ${mouseOffset.y * wisp.driftMul * 0.04}px)`,
-                  animation: `hanakage-courtyard-wisp ${wisp.dur} ease-in-out ${wisp.delay} infinite`,
+                  transform: `translate(${mouseOffset.x * wisp.driftMul * 0.06}px, ${mouseOffset.y * wisp.driftMul * 0.05}px)`,
+                  pointerEvents: isPopped ? "none" : "auto",
                 }}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  playZenSound("flame", true)
-                  setPoppedIds((p) => [...p, wisp.id])
-                  setTimeout(() => setPoppedIds((p) => p.filter((x) => x !== wisp.id)), 2000)
-                }}
-                title="Onibi Spirit Wisp – click to disperse"
               >
-                <img
-                  src="/images/gate/onibi-wisp.png"
-                  alt="Onibi Spirit Wisp"
-                  draggable={false}
-                  className="w-full h-full object-contain select-none pointer-events-none mix-blend-screen"
-                  style={{
-                    filter: "drop-shadow(0 0 12px rgba(200,184,255,0.72))",
-                  }}
-                />
+                {/* Spirit Flame Shockwave Ring on click */}
+                {isBursting && (
+                  <div
+                    className="absolute inset-0 rounded-full pointer-events-none"
+                    style={{
+                      border: "2px solid #c8b8ff",
+                      background: "radial-gradient(circle, rgba(255,150,70,0.45) 0%, rgba(200,184,255,0.25) 55%, transparent 75%)",
+                      boxShadow: "0 0 22px rgba(200,184,255,0.85)",
+                      animation: "hanakage-wisp-burst 0.65s ease-out forwards",
+                    }}
+                  />
+                )}
+
+                {!isPopped && (
+                  <div
+                    className="w-full h-full cursor-pointer transition-transform duration-200"
+                    style={{
+                      transform: isWispHovered ? "scale(1.38)" : "scale(1)",
+                    }}
+                    onMouseEnter={() => {
+                      setHoveredWispId(wisp.id)
+                      playZenSound("flame", true)
+                    }}
+                    onMouseLeave={() => setHoveredWispId((cur) => (cur === wisp.id ? null : cur))}
+                    onClick={(e) => handlePop(wisp.id, "wisp", e)}
+                    title="Onibi Spirit Flame – hover to flare, click to unleash spirit gust"
+                  >
+                    <div
+                      className="w-full h-full"
+                      style={{
+                        animation: `${wisp.anim} ${wisp.dur} ease-in-out ${wisp.delay} infinite`,
+                      }}
+                    >
+                      <img
+                        src="/images/gate/onibi-wisp.png"
+                        alt="Onibi Spirit Flame"
+                        draggable={false}
+                        className="w-full h-full object-contain select-none pointer-events-none mix-blend-screen transition-all duration-200"
+                        style={{
+                          filter: isWispHovered
+                            ? "drop-shadow(0 0 22px rgba(210,190,255,0.98)) drop-shadow(0 0 10px rgba(255,140,65,0.65)) brightness(1.3)"
+                            : "drop-shadow(0 0 12px rgba(200,184,255,0.72))",
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )
           })}
@@ -668,8 +778,8 @@ export function ShrineCourtyard() {
           aria-hidden="true"
         />
 
-        {/* Warm Komorebi diagonal sunbeams across sunlit Hanami courtyard */}
-        {!isDark && (
+        {/* Warm Komorebi diagonal sunbeams (Hanami) vs Drifting Moonlight Mist (Yūrei) */}
+        {!isDark ? (
           <div
             className="absolute inset-0 pointer-events-none z-[2]"
             style={{
@@ -677,6 +787,17 @@ export function ShrineCourtyard() {
                 "linear-gradient(122deg, rgba(255, 224, 152, 0.22) 4%, transparent 26%, rgba(255, 232, 178, 0.16) 48%, transparent 68%, rgba(255, 218, 148, 0.14) 88%)",
               transform: `translate(${px(-2)}, ${py(-1.5)})`,
               transition: "transform 1s ease-out",
+            }}
+            aria-hidden="true"
+          />
+        ) : (
+          <div
+            className="absolute -inset-8 pointer-events-none z-[2]"
+            style={{
+              background:
+                "radial-gradient(ellipse 48% 36% at 24% 72%, rgba(138, 118, 198, 0.14) 0%, transparent 72%), radial-gradient(ellipse 50% 34% at 76% 28%, rgba(185, 165, 240, 0.11) 0%, transparent 74%), radial-gradient(ellipse 44% 28% at 62% 82%, rgba(217, 119, 46, 0.08) 0%, transparent 70%)",
+              filter: "blur(18px)",
+              animation: "hanakage-mist-flow 12s ease-in-out infinite",
             }}
             aria-hidden="true"
           />
