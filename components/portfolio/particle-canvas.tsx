@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import { useHanakageTheme } from "./theme-provider"
+import { useGraphicsSettings } from "./graphics-provider"
 
 interface Particle {
   x: number
@@ -52,6 +53,7 @@ function drawFoilFlake(
 export function ParticleCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const { theme } = useHanakageTheme()
+  const { config: graphicsConfig } = useGraphicsSettings()
   const themeRef = useRef(theme)
   themeRef.current = theme
 
@@ -65,17 +67,16 @@ export function ParticleCanvas() {
     const safeCtx: CanvasRenderingContext2D = ctx
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    const lowPower = (navigator.hardwareConcurrency ?? 4) <= 4 || window.innerWidth < 640
 
     let width = window.innerWidth
     let height = window.innerHeight
-    let dpr = Math.min(window.devicePixelRatio || 1, 2)
+    let dpr = Math.min(window.devicePixelRatio || 1, graphicsConfig.dpr)
 
     function resize() {
       if (!safeCanvas || !safeCtx) return
       width = window.innerWidth
       height = window.innerHeight
-      dpr = Math.min(window.devicePixelRatio || 1, 2)
+      dpr = Math.min(window.devicePixelRatio || 1, graphicsConfig.dpr)
       safeCanvas.width = width * dpr
       safeCanvas.height = height * dpr
       safeCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -83,7 +84,7 @@ export function ParticleCanvas() {
     resize()
     window.addEventListener("resize", resize)
 
-    const count = reducedMotion ? 0 : lowPower ? 38 : 74
+    const count = reducedMotion ? 0 : graphicsConfig.canvasParticles
     let particles: Particle[] = []
 
     function spawn(): Particle {
@@ -395,7 +396,7 @@ export function ParticleCanvas() {
       window.removeEventListener("hanakage:sparkburst", handleSparkBurst)
       window.removeEventListener("pointerdown", handlePointerDown)
     }
-  }, [theme])
+  }, [theme, graphicsConfig.canvasParticles, graphicsConfig.dpr])
 
   return (
     <canvas

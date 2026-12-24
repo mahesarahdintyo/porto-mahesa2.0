@@ -1,0 +1,1006 @@
+"use client"
+
+import React, { useEffect, useRef, useState } from "react"
+import * as THREE from "three"
+import {
+  BookOpen,
+  ExternalLink,
+  Film,
+  Mail,
+  Move,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react"
+import { useHanakageTheme } from "./theme-provider"
+import { usePortfolioData } from "./portfolio-data-provider"
+import { useGraphicsSettings } from "./graphics-provider"
+import { playZenSound } from "@/lib/sound"
+import type { ShrineId } from "./shrine-chamber-modal"
+
+/**
+ * Drop your custom looping MP4 videos into `public/videos/` using these paths
+ * (or set NEXT_PUBLIC_HOME_VIDEO_HANAMI / NEXT_PUBLIC_HOME_VIDEO_YUREI in .env.local).
+ */
+export const HOME_VIDEO_SOURCES = {
+  hanami: process.env.NEXT_PUBLIC_HOME_VIDEO_HANAMI || "/videos/home-hanami.mp4",
+  yurei: process.env.NEXT_PUBLIC_HOME_VIDEO_YUREI || "/videos/home-yurei.mp4",
+}
+
+function GithubMiniIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+    </svg>
+  )
+}
+
+function createPlaceholderScreenCanvas(isDark: boolean): {
+  canvas: HTMLCanvasElement
+  draw: (time: number) => void
+} {
+  const canvas = document.createElement("canvas")
+  canvas.width = 640
+  canvas.height = 360
+  const ctx = canvas.getContext("2d")!
+
+  const draw = (t: number) => {
+    const w = canvas.width
+    const h = canvas.height
+
+    const grad = ctx.createLinearGradient(0, 0, w, h)
+    if (isDark) {
+      grad.addColorStop(0, "#12070a")
+      grad.addColorStop(0.5, "#1f0a10")
+      grad.addColorStop(1, "#0b0509")
+    } else {
+      grad.addColorStop(0, "#fdf6e9")
+      grad.addColorStop(0.5, "#f5e3c6")
+      grad.addColorStop(1, "#f2d6d0")
+    }
+    ctx.fillStyle = grad
+    ctx.fillRect(0, 0, w, h)
+
+    // Animated moon / sun disc
+    const cx = w * 0.5
+    const cy = h * 0.44 + Math.sin(t * 0.8) * 6
+    const discR = 64 + Math.sin(t * 1.4) * 3
+    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, discR * 2.1)
+    if (isDark) {
+      glow.addColorStop(0, "rgba(239,68,68,0.65)")
+      glow.addColorStop(0.5, "rgba(127,29,29,0.28)")
+      glow.addColorStop(1, "rgba(127,29,29,0)")
+    } else {
+      glow.addColorStop(0, "rgba(244,178,76,0.7)")
+      glow.addColorStop(0.5, "rgba(232,137,159,0.28)")
+      glow.addColorStop(1, "rgba(232,137,159,0)")
+    }
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(cx, cy, discR * 2.1, 0, Math.PI * 2)
+    ctx.fill()
+
+    // Inner ring
+    ctx.strokeStyle = isDark ? "rgba(248,113,113,0.45)" : "rgba(178,58,46,0.42)"
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.arc(cx, cy, discR + 14, t * 0.35, t * 0.35 + Math.PI * 1.55)
+    ctx.stroke()
+
+    // Drifting horizontal ink waves
+    ctx.strokeStyle = isDark ? "rgba(239,68,68,0.16)" : "rgba(178,58,46,0.15)"
+    ctx.lineWidth = 2
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath()
+      const baseY = h * 0.7 + i * 18
+      for (let x = 0; x <= w; x += 24) {
+        const y = baseY + Math.sin(x * 0.015 + t * 1.3 + i) * 7
+        if (x === 0) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+      ctx.stroke()
+    }
+
+    // Center kanji emblem & subtle hint
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+    ctx.font = "bold 46px serif"
+    ctx.fillStyle = isDark ? "rgba(255,235,235,0.9)" : "rgba(142,43,32,0.88)"
+    ctx.fillText(isDark ? "鬼門" : "花影", cx, cy)
+
+    ctx.font = "600 13px monospace"
+    ctx.fillStyle = isDark ? "rgba(248,113,113,0.75)" : "rgba(110,60,40,0.72)"
+    ctx.fillText(
+      isDark ? "SANCTUARY VIDEO SCREEN READY" : "SPRING SANCTUARY VIDEO SCREEN",
+      cx,
+      h - 46
+    )
+    ctx.font = "11px monospace"
+    ctx.fillStyle = isDark ? "rgba(255,255,255,0.45)" : "rgba(60,40,30,0.5)"
+    ctx.fillText("public/videos/home-" + (isDark ? "yurei" : "hanami") + ".mp4", cx, h - 26)
+  }
+
+  draw(0)
+  return { canvas, draw }
+}
+
+interface SanctuaryHome3DProps {
+  onWarp: (id: ShrineId) => void
+}
+
+export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
+  const { theme } = useHanakageTheme()
+  const { profile, projects, skills, experiences, loading } = usePortfolioData()
+  const { config } = useGraphicsSettings()
+  const isDark = theme === "yurei"
+
+  const mountRef = useRef<HTMLDivElement | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const resetCamRef = useRef<(() => void) | null>(null)
+
+  const [codexOpen, setCodexOpen] = useState(false)
+  const [videoMuted, setVideoMuted] = useState(true)
+  const [hasRealVideo, setHasRealVideo] = useState(false)
+  const [customVideoUrl, setCustomVideoUrl] = useState<string | null>(null)
+  const [webglError, setWebglError] = useState(false)
+  const [bellRings, setBellRings] = useState(0)
+  const [orbHint, setOrbHint] = useState<string | null>(null)
+
+  const activeVideoSrc = customVideoUrl || (isDark ? HOME_VIDEO_SOURCES.yurei : HOME_VIDEO_SOURCES.hanami)
+
+  // Cleanup local preview blob URL
+  useEffect(() => {
+    return () => {
+      if (customVideoUrl) URL.revokeObjectURL(customVideoUrl)
+    }
+  }, [customVideoUrl])
+
+  // Probe whether configured video actually loads
+  useEffect(() => {
+    setHasRealVideo(false)
+  }, [activeVideoSrc])
+
+  // Main Three.js Real-Time WebGL Scene
+  useEffect(() => {
+    if (!config.useWebGL) return
+    const container = mountRef.current
+    if (!container) return
+
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: config.antialias,
+        alpha: false,
+        powerPreference: "high-performance",
+      })
+    } catch {
+      setWebglError(true)
+      return
+    }
+
+    setWebglError(false)
+    let width = container.clientWidth || window.innerWidth
+    let height = container.clientHeight || window.innerHeight
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, config.dpr))
+    renderer.setSize(width, height)
+    renderer.shadowMap.enabled = config.shadows
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = isDark ? 1.15 : 1.08
+    container.innerHTML = ""
+    container.appendChild(renderer.domElement)
+
+    const scene = new THREE.Scene()
+    const bgHex = isDark ? 0x090508 : 0xf4e8d6
+    scene.background = new THREE.Color(bgHex)
+    if (config.enableFog) {
+      scene.fog = new THREE.FogExp2(bgHex, isDark ? 0.048 : 0.032)
+    }
+
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 80)
+
+    // Camera spherical orbit state
+    const camTarget = new THREE.Vector3(0, 1.85, 0)
+    const spherical = { theta: 0.18, phi: 1.32, radius: 9.2 }
+    const sphericalTarget = { theta: 0.18, phi: 1.32, radius: 9.2 }
+
+    resetCamRef.current = () => {
+      sphericalTarget.theta = 0.18
+      sphericalTarget.phi = 1.32
+      sphericalTarget.radius = 9.2
+    }
+
+    // ── Lighting ──
+    const hemi = new THREE.HemisphereLight(
+      isDark ? 0x5c3a44 : 0xfff8eb,
+      isDark ? 0x160a0e : 0xcba682,
+      isDark ? 0.95 : 1.25
+    )
+    scene.add(hemi)
+
+    const keyLight = new THREE.DirectionalLight(
+      isDark ? 0xc8b8ff : 0xffe4b5,
+      isDark ? 1.15 : 2.1
+    )
+    keyLight.position.set(5.5, 9.5, 6.5)
+    if (config.shadows) {
+      keyLight.castShadow = true
+      keyLight.shadow.mapSize.width = 1024
+      keyLight.shadow.mapSize.height = 1024
+      keyLight.shadow.camera.near = 1
+      keyLight.shadow.camera.far = 25
+      const d = 7
+      keyLight.shadow.camera.left = -d
+      keyLight.shadow.camera.right = d
+      keyLight.shadow.camera.top = d
+      keyLight.shadow.camera.bottom = -d
+    }
+    scene.add(keyLight)
+
+    const rimLight = new THREE.DirectionalLight(
+      isDark ? 0xdc2626 : 0xf4a8b8,
+      isDark ? 1.35 : 0.75
+    )
+    rimLight.position.set(-5, 4, -6)
+    scene.add(rimLight)
+
+    // ── Courtyard Stone Pedestal Floor ──
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: isDark ? 0x181014 : 0xe5d3ba,
+      roughness: isDark ? 0.62 : 0.85,
+      metalness: isDark ? 0.25 : 0.05,
+    })
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.1, 0.45, 48), floorMat)
+    pedestal.position.y = -0.225
+    pedestal.receiveShadow = true
+    scene.add(pedestal)
+
+    // Concentric ritual / Karesansui rings on the floor
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: isDark ? 0xdc2626 : 0xb23a2e,
+      emissive: isDark ? 0x7f1d1d : 0x8e2b20,
+      emissiveIntensity: isDark ? 0.55 : 0.12,
+      roughness: 0.4,
+      metalness: 0.5,
+      transparent: true,
+      opacity: isDark ? 0.62 : 0.35,
+    })
+    ;[1.9, 3.15, 4.4].forEach((r) => {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.035, r + 0.035, 64), ringMat)
+      ring.rotation.x = -Math.PI / 2
+      ring.position.y = 0.012
+      scene.add(ring)
+    })
+
+    // Subtle outer ground plane so fog melts seamlessly
+    const outerFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x0b0609 : 0xeadbc4,
+        roughness: 0.95,
+      })
+    )
+    outerFloor.rotation.x = -Math.PI / 2
+    outerFloor.position.y = -0.45
+    scene.add(outerFloor)
+
+    // ── Monumental 3D Torii Shrine Gate ──
+    const toriiGroup = new THREE.Group()
+    toriiGroup.position.set(0, 0, -1.6)
+    scene.add(toriiGroup)
+
+    const lacquerMat = new THREE.MeshStandardMaterial({
+      color: isDark ? 0x3b1219 : 0xb82e24,
+      roughness: 0.38,
+      metalness: 0.22,
+    })
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: isDark ? 0xa38fb8 : 0xd4a648,
+      roughness: 0.32,
+      metalness: 0.78,
+    })
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: isDark ? 0x2a242b : 0x6f6860,
+      roughness: 0.92,
+      metalness: 0.05,
+    })
+
+    // Pillars & Stone Bases (Nemaki)
+    ;[-2.2, 2.2].forEach((x) => {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.72), stoneMat)
+      base.position.set(x, 0.21, 0)
+      base.castShadow = config.shadows
+      base.receiveShadow = true
+      toriiGroup.add(base)
+
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.32, 0.14, 20), trimMat)
+      collar.position.set(x, 0.48, 0)
+      toriiGroup.add(collar)
+
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 4.15, 24), lacquerMat)
+      pillar.position.set(x, 2.55, 0)
+      pillar.rotation.z = x > 0 ? 0.045 : -0.045
+      pillar.castShadow = config.shadows
+      pillar.receiveShadow = true
+      toriiGroup.add(pillar)
+    })
+
+    // Nuki (horizontal tie beam)
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.28, 0.22), lacquerMat)
+    nuki.position.set(0, 3.65, 0)
+    nuki.castShadow = config.shadows
+    toriiGroup.add(nuki)
+
+    // Shimaki & Kasagi top beams with upturned ends
+    const shimaki = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.26, 0.42), lacquerMat)
+    shimaki.position.set(0, 4.42, 0)
+    shimaki.castShadow = config.shadows
+    toriiGroup.add(shimaki)
+
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 0.56), trimMat)
+    kasagi.position.set(0, 4.64, 0)
+    kasagi.castShadow = config.shadows
+    toriiGroup.add(kasagi)
+
+    ;[-3.68, 3.68].forEach((x) => {
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.24, 0.58), trimMat)
+      tip.position.set(x, 4.76, 0)
+      tip.rotation.z = x > 0 ? 0.24 : -0.24
+      toriiGroup.add(tip)
+    })
+
+    // Gakuzuka center plaque
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.88, 0.14), stoneMat)
+    plaque.position.set(0, 4.02, 0.14)
+    toriiGroup.add(plaque)
+    const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.98, 0.08), trimMat)
+    plaqueFrame.position.set(0, 4.02, 0.11)
+    toriiGroup.add(plaqueFrame)
+
+    // ── Cinematic Video Screen Altar inside the Torii Arch ──
+    const screenFrame = new THREE.Group()
+    screenFrame.position.set(0, 2.05, -2.1)
+    scene.add(screenFrame)
+
+    const frameBorder = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.28, 0.12), trimMat)
+    frameBorder.castShadow = config.shadows
+    screenFrame.add(frameBorder)
+
+    const placeholder = createPlaceholderScreenCanvas(isDark)
+    const placeholderTex = new THREE.CanvasTexture(placeholder.canvas)
+    placeholderTex.colorSpace = THREE.SRGBColorSpace
+
+    let videoTex: THREE.VideoTexture | null = null
+    if (videoRef.current) {
+      videoTex = new THREE.VideoTexture(videoRef.current)
+      videoTex.colorSpace = THREE.SRGBColorSpace
+      videoTex.minFilter = THREE.LinearFilter
+      videoTex.magFilter = THREE.LinearFilter
+    }
+
+    const screenMat = new THREE.MeshBasicMaterial({
+      map: placeholderTex,
+    })
+    const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.62, 2.04), screenMat)
+    screenPlane.position.z = 0.07
+    screenFrame.add(screenPlane)
+
+    // ── Interactive Object 1: Hanging Suzu Bell (Click to ring & swing!) ──
+    const bellPivot = new THREE.Group()
+    bellPivot.position.set(0, 3.52, 0.35 - 1.6)
+    scene.add(bellPivot)
+
+    const bellCord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 10), trimMat)
+    bellCord.position.y = -0.32
+    bellPivot.add(bellCord)
+
+    const bellMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 24, 20),
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xd9c2ff : 0xeab308,
+        emissive: isDark ? 0x7f1d1d : 0x854d0e,
+        emissiveIntensity: 0.25,
+        metalness: 0.88,
+        roughness: 0.2,
+      })
+    )
+    bellMesh.position.y = -0.78
+    bellMesh.castShadow = config.shadows
+    bellPivot.add(bellMesh)
+
+    let bellAngle = 0
+    let bellVel = 0
+
+    // ── Interactive Object 2: Movable Spirit Orb / Guide Lantern (Drag or WASD!) ──
+    const orbGroup = new THREE.Group()
+    orbGroup.position.set(-2.35, 1.05, 1.35)
+    scene.add(orbGroup)
+
+    const orbCoreMat = new THREE.MeshStandardMaterial({
+      color: isDark ? 0xff9b71 : 0xfff3c4,
+      emissive: isDark ? 0xef4444 : 0xf59e0b,
+      emissiveIntensity: isDark ? 2.4 : 1.7,
+      roughness: 0.15,
+      metalness: 0.1,
+    })
+    const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 24), orbCoreMat)
+    orbGroup.add(orbCore)
+
+    const orbCage = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.42, 0),
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xf87171 : 0xd4a648,
+        wireframe: true,
+        emissive: isDark ? 0x991b1b : 0xb45309,
+        emissiveIntensity: 0.6,
+      })
+    )
+    orbGroup.add(orbCage)
+
+    const orbLight = new THREE.PointLight(
+      isDark ? 0xff3b30 : 0xffc857,
+      isDark ? 9.5 : 6.0,
+      11,
+      1.6
+    )
+    orbGroup.add(orbLight)
+
+    // Small fixed side stone lanterns for ambiance
+    ;[
+      { x: -3.8, z: -0.2 },
+      { x: 3.8, z: -0.2 },
+    ].forEach(({ x, z }) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.1, 8), stoneMat)
+      post.position.set(x, 0.55, z)
+      post.castShadow = config.shadows
+      scene.add(post)
+
+      const firebox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.36, 0.38),
+        new THREE.MeshStandardMaterial({
+          color: isDark ? 0xef4444 : 0xffe49e,
+          emissive: isDark ? 0xdc2626 : 0xf59e0b,
+          emissiveIntensity: isDark ? 1.5 : 1.1,
+        })
+      )
+      firebox.position.set(x, 1.28, z)
+      scene.add(firebox)
+
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.34, 6), stoneMat)
+      roof.position.set(x, 1.62, z)
+      roof.castShadow = config.shadows
+      scene.add(roof)
+    })
+
+    // ── Floating 3D Particles scaled by Graphics Preset ──
+    const pCount = config.particleCount
+    const positions = new Float32Array(pCount * 3)
+    const speeds = new Float32Array(pCount)
+    for (let i = 0; i < pCount; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 12
+      positions[i * 3 + 1] = Math.random() * 6
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 10
+      speeds[i] = 0.004 + Math.random() * 0.009
+    }
+    const pGeo = new THREE.BufferGeometry()
+    pGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3))
+    const pMat = new THREE.PointsMaterial({
+      color: isDark ? 0xef4444 : 0xf3c65e,
+      size: isDark ? 0.11 : 0.12,
+      transparent: true,
+      opacity: isDark ? 0.85 : 0.78,
+      depthWrite: false,
+      blending: isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
+    })
+    const points = new THREE.Points(pGeo, pMat)
+    scene.add(points)
+
+    // ── Interaction: Raycaster for dragging Orb & clicking Bell, plus Orbit Camera ──
+    const raycaster = new THREE.Raycaster()
+    const pointerNdc = new THREE.Vector2()
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.05)
+    const intersectPt = new THREE.Vector3()
+
+    let mode: "none" | "orbit" | "dragOrb" = "none"
+    let lastX = 0
+    let lastY = 0
+    const keys = new Set<string>()
+    const targetOrbPos = orbGroup.position.clone()
+
+    const updateNdc = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+    }
+
+    const onPointerDown = (e: PointerEvent) => {
+      updateNdc(e)
+      lastX = e.clientX
+      lastY = e.clientY
+      raycaster.setFromCamera(pointerNdc, camera)
+
+      // Check Bell click first
+      if (raycaster.intersectObject(bellMesh, false).length > 0) {
+        bellVel = (Math.random() > 0.5 ? 1 : -1) * 0.24
+        playZenSound(isDark ? "gong" : "chime", isDark)
+        setBellRings((r) => r + 1)
+        orbLight.intensity = isDark ? 16 : 10
+        return
+      }
+
+      // Check Spirit Orb drag
+      if (
+        raycaster.intersectObject(orbCore, false).length > 0 ||
+        raycaster.intersectObject(orbCage, false).length > 0
+      ) {
+        mode = "dragOrb"
+        renderer.domElement.style.cursor = "grabbing"
+        playZenSound("flame", isDark)
+        setOrbHint("Dragging Guide Light!")
+        return
+      }
+
+      mode = "orbit"
+      renderer.domElement.style.cursor = "grabbing"
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (mode === "orbit") {
+        const dx = e.clientX - lastX
+        const dy = e.clientY - lastY
+        lastX = e.clientX
+        lastY = e.clientY
+        sphericalTarget.theta -= dx * 0.0065
+        sphericalTarget.phi = THREE.MathUtils.clamp(sphericalTarget.phi - dy * 0.005, 0.72, 1.52)
+        return
+      }
+
+      if (mode === "dragOrb") {
+        updateNdc(e)
+        raycaster.setFromCamera(pointerNdc, camera)
+        if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+          targetOrbPos.x = THREE.MathUtils.clamp(intersectPt.x, -4.6, 4.6)
+          targetOrbPos.z = THREE.MathUtils.clamp(intersectPt.z, -3.5, 4.2)
+        }
+        return
+      }
+
+      // Hover cursor feedback
+      updateNdc(e)
+      raycaster.setFromCamera(pointerNdc, camera)
+      const hitBell = raycaster.intersectObject(bellMesh, false).length > 0
+      const hitOrb =
+        raycaster.intersectObject(orbCore, false).length > 0 ||
+        raycaster.intersectObject(orbCage, false).length > 0
+      renderer.domElement.style.cursor = hitBell || hitOrb ? "pointer" : "grab"
+    }
+
+    const onPointerUp = () => {
+      mode = "none"
+      renderer.domElement.style.cursor = "grab"
+      setOrbHint(null)
+    }
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      sphericalTarget.radius = THREE.MathUtils.clamp(
+        sphericalTarget.radius + e.deltaY * 0.005,
+        5.4,
+        14.0
+      )
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      const k = e.key.toLowerCase()
+      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
+        keys.add(k)
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.delete(e.key.toLowerCase())
+    }
+
+    renderer.domElement.style.cursor = "grab"
+    renderer.domElement.addEventListener("pointerdown", onPointerDown)
+    window.addEventListener("pointermove", onPointerMove)
+    window.addEventListener("pointerup", onPointerUp)
+    renderer.domElement.addEventListener("wheel", onWheel, { passive: false })
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("keyup", onKeyUp)
+
+    const onResize = () => {
+      if (!container) return
+      width = container.clientWidth || window.innerWidth
+      height = container.clientHeight || window.innerHeight
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      renderer.setSize(width, height)
+    }
+    window.addEventListener("resize", onResize)
+
+    // ── Animation Loop ──
+    let rafId = 0
+    const clock = new THREE.Clock()
+
+    const animate = () => {
+      rafId = requestAnimationFrame(animate)
+      const elapsed = clock.getElapsedTime()
+
+      // Smooth keyboard movement for the Spirit Lantern (game-like!)
+      const moveSpd = 0.08
+      if (keys.has("w") || keys.has("arrowup")) targetOrbPos.z -= moveSpd
+      if (keys.has("s") || keys.has("arrowdown")) targetOrbPos.z += moveSpd
+      if (keys.has("a") || keys.has("arrowleft")) targetOrbPos.x -= moveSpd
+      if (keys.has("d") || keys.has("arrowright")) targetOrbPos.x += moveSpd
+      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, -4.6, 4.6)
+      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, -3.5, 4.2)
+
+      orbGroup.position.x += (targetOrbPos.x - orbGroup.position.x) * 0.14
+      orbGroup.position.z += (targetOrbPos.z - orbGroup.position.z) * 0.14
+      orbGroup.position.y = 1.05 + Math.sin(elapsed * 2.2) * 0.14
+      orbCage.rotation.x += 0.012
+      orbCage.rotation.y += 0.018
+
+      // Smooth orb light settle after bell ring
+      const baseInt = isDark ? 9.5 : 6.0
+      orbLight.intensity += (baseInt - orbLight.intensity) * 0.06
+
+      // Bell pendulum physics
+      bellVel += -0.055 * bellAngle
+      bellVel *= 0.96
+      bellAngle += bellVel
+      bellPivot.rotation.z = bellAngle
+
+      // Update screen texture (switch automatically to real VideoTexture once ready!)
+      const vid = videoRef.current
+      if (vid && vid.readyState >= 2 && videoTex && vid.src) {
+        if (screenMat.map !== videoTex) {
+          screenMat.map = videoTex
+          screenMat.needsUpdate = true
+        }
+      } else {
+        placeholder.draw(elapsed)
+        placeholderTex.needsUpdate = true
+        if (screenMat.map !== placeholderTex) {
+          screenMat.map = placeholderTex
+          screenMat.needsUpdate = true
+        }
+      }
+
+      // Smooth damped camera orbit
+      spherical.theta += (sphericalTarget.theta - spherical.theta) * 0.08
+      spherical.phi += (sphericalTarget.phi - spherical.phi) * 0.08
+      spherical.radius += (sphericalTarget.radius - spherical.radius) * 0.08
+
+      camera.position.set(
+        camTarget.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta),
+        camTarget.y + spherical.radius * Math.cos(spherical.phi),
+        camTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta)
+      )
+      camera.lookAt(camTarget)
+
+      // Animate floating particles
+      const attr = pGeo.getAttribute("position") as THREE.BufferAttribute
+      for (let i = 0; i < pCount; i++) {
+        let py = attr.getY(i) + speeds[i]
+        const px = attr.getX(i) + Math.sin(elapsed * 0.7 + i) * 0.004
+        if (py > 6.2) py = 0.05
+        attr.setY(i, py)
+        attr.setX(i, px)
+      }
+      attr.needsUpdate = true
+
+      renderer.render(scene, camera)
+    }
+
+    animate()
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown)
+      window.removeEventListener("pointermove", onPointerMove)
+      window.removeEventListener("pointerup", onPointerUp)
+      renderer.domElement.removeEventListener("wheel", onWheel)
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("keyup", onKeyUp)
+      window.removeEventListener("resize", onResize)
+      pGeo.dispose()
+      pMat.dispose()
+      placeholderTex.dispose()
+      videoTex?.dispose()
+      renderer.dispose()
+    }
+  }, [isDark, config.useWebGL, config.dpr, config.shadows, config.antialias, config.particleCount, config.enableFog])
+
+  const handleLoadLocalVideo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setCustomVideoUrl(url)
+    setHasRealVideo(true)
+    playZenSound("chime", isDark)
+  }
+
+  const accent = isDark ? "#ef4444" : "#b23a2e"
+  const accentText = isDark ? "#f87171" : "#8e2b20"
+  const accentSoft = isDark ? "rgba(220,38,38,0.18)" : "rgba(178,58,46,0.12)"
+  const borderCol = isDark ? "rgba(220,38,38,0.32)" : "rgba(178,58,46,0.28)"
+
+  return (
+    <div className="relative w-full h-full min-h-[68vh] rounded-3xl overflow-hidden border select-none"
+      style={{
+        borderColor: borderCol,
+        background: isDark ? "#090508" : "#f4e8d6",
+        boxShadow: isDark
+          ? "0 24px 60px rgba(0,0,0,0.85)"
+          : "0 20px 50px rgba(84,48,26,0.18)",
+      }}
+    >
+      {/* Hidden/Source Video Element feeding the 3D WebGL Screen texture (and Lite fallback) */}
+      <video
+        ref={videoRef}
+        src={activeVideoSrc}
+        autoPlay
+        loop
+        muted={videoMuted}
+        playsInline
+        crossOrigin="anonymous"
+        onCanPlay={() => setHasRealVideo(true)}
+        onError={() => setHasRealVideo(false)}
+        className={config.useWebGL && !webglError ? "hidden" : "absolute inset-0 w-full h-full object-cover opacity-55"}
+        style={{ display: config.useWebGL && !webglError ? "none" : hasRealVideo ? "block" : "none" }}
+      />
+
+      {/* Hidden file input so user can preview local MP4 on the 3D screen anytime */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/mp4,video/webm"
+        className="hidden"
+        onChange={handleLoadLocalVideo}
+      />
+
+      {/* 3D WebGL Canvas OR Low-Spec 2.5D Fallback */}
+      {config.useWebGL && !webglError ? (
+        <div ref={mountRef} className="absolute inset-0 w-full h-full" />
+      ) : (
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center"
+          style={{
+            background: isDark
+              ? "radial-gradient(ellipse at 50% 42%, #240d14 0%, #090508 75%)"
+              : "radial-gradient(ellipse at 50% 42%, #fdf7ea 0%, #eadbc4 78%)",
+          }}
+        >
+          <img
+            src={isDark ? "/images/courtyard/torii-yurei.png" : "/images/courtyard/torii-hanami.png"}
+            alt="Torii Sanctuary Lite Mode"
+            className="w-56 sm:w-72 h-auto object-contain mb-4 transition-transform duration-500 hover:scale-105 cursor-pointer"
+            draggable={false}
+            onClick={() => {
+              playZenSound(isDark ? "gong" : "chime", isDark)
+              setBellRings((r) => r + 1)
+            }}
+          />
+          <span className="text-[11px] font-mono uppercase tracking-widest opacity-70" style={{ color: accentText }}>
+            Lite Mode (2.5D) Active · Switch graphics in header for full 3D WebGL
+          </span>
+        </div>
+      )}
+
+      {/* ── Top-Left Game Character Nameplate ── */}
+      <div
+        className="absolute top-4 left-4 z-10 rounded-2xl border p-3.5 sm:p-4 backdrop-blur-md max-w-[270px] sm:max-w-xs"
+        style={{
+          borderColor: borderCol,
+          background: isDark ? "rgba(12, 7, 10, 0.72)" : "rgba(255, 250, 242, 0.78)",
+        }}
+      >
+        <div className="inline-flex items-center gap-1.5 text-[9px] font-mono uppercase tracking-widest mb-1" style={{ color: accentText }}>
+          <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: accent }} />
+          <span>{isDark ? "3D Yūrei Sanctuary" : "3D Hanami Sanctuary"}</span>
+        </div>
+        <h2 className="hanakage-heading text-xl sm:text-2xl font-bold leading-tight" style={{ color: "var(--text-primary)" }}>
+          {loading ? "—" : profile?.name || "Hanakage"}
+        </h2>
+        <p className="text-[11px] font-mono opacity-75 mt-0.5 truncate" style={{ color: accentText }}>
+          {profile?.title || "Interface Designer & Developer"}
+        </p>
+
+        <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-mono">
+          <button
+            type="button"
+            onClick={() => onWarp("projects")}
+            className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+            style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+          >
+            卷 {projects.length} Works
+          </button>
+          <button
+            type="button"
+            onClick={() => onWarp("skills")}
+            className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+            style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+          >
+            印 {skills.length} Arts
+          </button>
+          <button
+            type="button"
+            onClick={() => onWarp("experience")}
+            className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+            style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+          >
+            歩 {experiences.length} Steps
+          </button>
+        </div>
+      </div>
+
+      {/* ── Top-Right Action Controls (Reset Camera, Video Preview, Audio, Codex) ── */}
+      <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+        {bellRings > 0 && (
+          <span
+            className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-xl border text-[10px] font-mono backdrop-blur-md"
+            style={{
+              borderColor: borderCol,
+              background: isDark ? "rgba(18,10,12,0.75)" : "rgba(255,250,242,0.82)",
+              color: accentText,
+            }}
+          >
+            🔔 ×{bellRings}
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[10px] font-mono font-bold backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
+          style={{
+            borderColor: borderCol,
+            background: isDark ? "rgba(14,9,12,0.78)" : "rgba(255,250,242,0.85)",
+            color: accentText,
+          }}
+          title="Load a local MP4/WebM video onto the 3D Torii screen"
+        >
+          <Film className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">{customVideoUrl ? "Change Video" : "Preview Video"}</span>
+        </button>
+
+        {hasRealVideo && (
+          <button
+            type="button"
+            onClick={() => setVideoMuted((m) => !m)}
+            className="p-2 rounded-xl border backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
+            style={{
+              borderColor: borderCol,
+              background: isDark ? "rgba(14,9,12,0.78)" : "rgba(255,250,242,0.85)",
+              color: "var(--text-primary)",
+            }}
+            title={videoMuted ? "Unmute Video" : "Mute Video"}
+          >
+            {videoMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+        )}
+
+        {config.useWebGL && !webglError && (
+          <button
+            type="button"
+            onClick={() => {
+              resetCamRef.current?.()
+              playZenSound("wood", isDark)
+            }}
+            className="p-2 rounded-xl border backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
+            style={{
+              borderColor: borderCol,
+              background: isDark ? "rgba(14,9,12,0.78)" : "rgba(255,250,242,0.85)",
+              color: "var(--text-primary)",
+            }}
+            title="Reset Camera Angle"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setCodexOpen((o) => !o)
+            playZenSound("paper", isDark)
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-[10px] font-mono font-bold uppercase tracking-wider backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
+          style={{
+            borderColor: accent,
+            background: accentSoft,
+            color: accentText,
+          }}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>{codexOpen ? "Hide Bio" : "Codex"}</span>
+        </button>
+      </div>
+
+      {/* ── Expandable Bio / Links Codex Overlay (keeps 3D room unobstructed by default) ── */}
+      {codexOpen && (
+        <div
+          className="absolute right-4 bottom-14 z-20 w-[min(90vw,360px)] rounded-2xl border p-5 backdrop-blur-xl shadow-2xl space-y-3"
+          style={{
+            borderColor: borderCol,
+            background: isDark ? "rgba(14, 9, 12, 0.92)" : "rgba(253, 246, 236, 0.94)",
+            animation: "hanakage-chamber-enter 0.28s ease-out both",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest" style={{ color: accentText }}>
+              Sanctuary Codex
+            </span>
+            <button
+              type="button"
+              onClick={() => setCodexOpen(false)}
+              className="opacity-60 hover:opacity-100 cursor-pointer"
+              aria-label="Close codex"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="hanakage-body-text text-xs sm:text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
+            {!loading && (isDark ? profile?.intro_dark : profile?.intro_light)}
+          </p>
+          <div className="flex flex-wrap gap-2 pt-2 border-t" style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(58,53,50,0.12)" }}>
+            {profile?.github_url && (
+              <a
+                href={profile.github_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono"
+                style={{ borderColor: borderCol, color: "var(--text-primary)" }}
+              >
+                <GithubMiniIcon className="w-3 h-3" /> GitHub
+              </a>
+            )}
+            {profile?.linkedin_url && (
+              <a
+                href={profile.linkedin_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono"
+                style={{ borderColor: borderCol, color: "var(--text-primary)" }}
+              >
+                <ExternalLink className="w-3 h-3" /> LinkedIn
+              </a>
+            )}
+            {profile?.email && (
+              <a
+                href={`mailto:${profile.email}`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono"
+                style={{ borderColor: borderCol, color: "var(--text-primary)" }}
+              >
+                <Mail className="w-3 h-3" /> Email
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Bottom Control Hint Bar ── */}
+      {config.useWebGL && !webglError && (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[92%]">
+          <div
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-[10px] font-mono backdrop-blur-md truncate"
+            style={{
+              borderColor: borderCol,
+              background: isDark ? "rgba(12, 7, 10, 0.72)" : "rgba(255, 250, 242, 0.8)",
+              color: accentText,
+            }}
+          >
+            <Move className="w-3 h-3 shrink-0" />
+            <span>
+              {orbHint || "Drag scene to orbit · Scroll zoom · Drag orb / WASD to move light · Click bell to ring"}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -6,6 +6,7 @@ import { useHanakageTheme } from "./theme-provider"
 import { usePortfolioData } from "./portfolio-data-provider"
 import { playZenSound } from "@/lib/sound"
 import { ThemeToggle } from "./theme-toggle"
+import { GraphicsSettingsToggle } from "./graphics-settings-toggle"
 import {
   ToriiGateArtifact,
   EmaWallArtifact,
@@ -854,6 +855,9 @@ export function ShrineCourtyard() {
           >
             <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </Link>
+
+          {/* Graphics Quality Settings */}
+          <GraphicsSettingsToggle />
 
           {/* Andon Lantern Theme Toggle */}
           <ThemeToggle inline />

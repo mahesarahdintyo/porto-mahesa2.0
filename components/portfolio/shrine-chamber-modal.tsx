@@ -5,13 +5,14 @@ import { useHanakageTheme } from "./theme-provider"
 import { playZenSound } from "@/lib/sound"
 import { X } from "lucide-react"
 import {
-  HeroChamber,
   AboutChamber,
   ExperienceChamber,
   ProjectsChamber,
   SkillsChamber,
   ContactChamber,
 } from "./shrine-chambers"
+import { SanctuaryHome3D } from "./sanctuary-home-3d"
+import { GraphicsSettingsToggle } from "./graphics-settings-toggle"
 
 export type ShrineId = "hero" | "about" | "experience" | "projects" | "skills" | "contact"
 
@@ -172,7 +173,7 @@ export function ShrineChamberModal({
   const renderChamber = () => {
     switch (activeShrine) {
       case "hero":
-        return <HeroChamber onWarp={handleWarp} />
+        return <SanctuaryHome3D onWarp={handleWarp} />
       case "about":
         return <AboutChamber />
       case "experience":
@@ -298,31 +299,36 @@ export function ShrineChamberModal({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleGracefulClose}
-          className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl border text-xs font-mono font-bold tracking-wider uppercase transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-          style={{
-            borderColor: borderCol,
-            background: accentSoft,
-            color: accentText,
-          }}
-          title="Return to Shrine Courtyard (ESC)"
-        >
-          <span className="font-serif text-sm leading-none">戻</span>
-          <span className="hidden xs:inline">Garden</span>
-          <X className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <GraphicsSettingsToggle compact />
+          <button
+            type="button"
+            onClick={handleGracefulClose}
+            className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl border text-xs font-mono font-bold tracking-wider uppercase transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+            style={{
+              borderColor: borderCol,
+              background: accentSoft,
+              color: accentText,
+            }}
+            title="Return to Shrine Courtyard (ESC)"
+          >
+            <span className="font-serif text-sm leading-none">戻</span>
+            <span className="hidden xs:inline">Garden</span>
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </header>
 
       {/* ── CENTER STAGE: Dedicated Single-Chamber Content ── */}
       <div
         ref={contentRef}
-        className="relative z-10 flex-1 overflow-y-auto emaki-scrollable select-text px-4 sm:px-8 py-6 sm:py-10 flex flex-col"
+        className={`relative z-10 flex-1 overflow-y-auto emaki-scrollable select-text flex flex-col ${
+          activeShrine === "hero" ? "p-3 sm:p-5" : "px-4 sm:px-8 py-6 sm:py-10"
+        }`}
       >
         <div
           key={`${activeShrine}-${chamberKey}`}
-          className="w-full my-auto"
+          className={activeShrine === "hero" ? "w-full h-full flex-1 flex flex-col" : "w-full my-auto"}
           style={{ animation: "hanakage-chamber-enter 0.35s ease-out both" }}
         >
           {renderChamber()}
