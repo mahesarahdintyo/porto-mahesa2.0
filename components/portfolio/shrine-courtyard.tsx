@@ -168,9 +168,9 @@ function CelestialConstellation({
               }}
               fill="none"
               stroke={activeColor}
-              strokeWidth={isActive ? "1.6" : "1.0"}
+              strokeWidth={isActive ? "1.8" : "1.15"}
               strokeDasharray={isActive ? "5 6" : "3 6"}
-              strokeOpacity={isActive ? "0.9" : "0.22"}
+              strokeOpacity={isActive ? "0.95" : isDark ? "0.38" : "0.24"}
               className="hanakage-constellation-line transition-all duration-300"
               style={{
                 filter: isActive
@@ -629,20 +629,22 @@ function ArtifactLabel({
       className={`mt-1 sm:mt-2 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full border text-center transition-all duration-300 backdrop-blur-md ${
         active
           ? "scale-105 sm:scale-110 shadow-xl"
-          : "opacity-85 scale-100 shadow-sm"
+          : "opacity-95 scale-100 shadow-sm"
       }`}
       style={{
         borderColor: active
-          ? isDark ? "var(--accent-ghost, #9b8fd4)" : "var(--accent-seal)"
-          : "var(--border-color)",
+          ? isDark ? "#ef4444" : "var(--accent-seal)"
+          : isDark ? "rgba(220, 38, 38, 0.34)" : "var(--border-color)",
         background: active
-          ? isDark ? "rgba(122, 111, 163, 0.28)" : "rgba(178, 58, 46, 0.18)"
-          : isDark ? "rgba(21,18,16,0.85)" : "rgba(251,245,234,0.9)",
+          ? isDark ? "rgba(127, 29, 29, 0.38)" : "rgba(178, 58, 46, 0.18)"
+          : isDark ? "rgba(16, 11, 14, 0.88)" : "rgba(251,245,234,0.9)",
         boxShadow: active
           ? isDark
-            ? "0 0 20px rgba(155, 143, 212, 0.45)"
+            ? "0 0 20px rgba(220, 38, 38, 0.45)"
             : "0 0 20px rgba(178, 58, 46, 0.35)"
-          : undefined,
+          : isDark
+            ? "0 4px 14px rgba(0, 0, 0, 0.65)"
+            : undefined,
         color: "var(--text-primary)",
       }}
     >
@@ -651,9 +653,9 @@ function ArtifactLabel({
           className="px-1 py-0.5 rounded text-[10px] sm:text-[11px]"
           style={{
             background: active
-              ? isDark ? "rgba(155, 143, 212, 0.25)" : "rgba(178, 58, 46, 0.15)"
+              ? isDark ? "rgba(220, 38, 38, 0.25)" : "rgba(178, 58, 46, 0.15)"
               : "transparent",
-            color: isDark ? "var(--accent-ghost,#c8b8ff)" : "var(--accent-seal)",
+            color: isDark ? "#f87171" : "var(--accent-seal)",
             fontFamily: "var(--font-heading)",
           }}
         >
@@ -661,7 +663,7 @@ function ArtifactLabel({
         </span>
         <span className="tracking-wide">{name}</span>
       </div>
-      <p className="text-[9px] sm:text-[10px] opacity-60 font-mono mt-0.5 hidden xs:block">{sub}</p>
+      <p className="text-[9px] sm:text-[10px] opacity-70 font-mono mt-0.5 hidden xs:block">{sub}</p>
     </div>
   )
 }
@@ -875,7 +877,7 @@ export function ShrineCourtyard() {
             backgroundImage: `repeating-radial-gradient(circle at 50% 36%, transparent 0, transparent 24px, currentColor 24px, currentColor 26px)`,
             maskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
             WebkitMaskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
-            color: isDark ? "rgba(165,28,36,0.52)" : "rgba(178,58,46,0.5)",
+            color: isDark ? "rgba(205,40,48,0.62)" : "rgba(178,58,46,0.5)",
             // Deepest background layer — moves slightly opposite to mouse (counter-parallax)
             transform: `translate(${px(-3)}, ${py(-2)})`,
             transition: "transform 1.2s ease-out",
@@ -907,13 +909,13 @@ export function ShrineCourtyard() {
               }}
               aria-hidden="true"
             />
-            {/* Kaidan Darkness Veil & Cursor Lantern Flashlight */}
+            {/* Kaidan Darkness Veil & Cursor Lantern Flashlight (kept beneath artifacts so shrines stay legible) */}
             <div
-              className="fixed inset-0 pointer-events-none z-[16] transition-opacity duration-500"
+              className="fixed inset-0 pointer-events-none z-[14] transition-opacity duration-500"
               style={{
                 background: cursorPx
-                  ? `radial-gradient(circle 280px at ${cursorPx.x}px ${cursorPx.y}px, rgba(185, 28, 28, 0.05) 0%, rgba(4, 2, 6, 0.36) 54%, rgba(2, 1, 3, 0.78) 100%)`
-                  : "radial-gradient(circle 340px at 50% 38%, rgba(127, 29, 29, 0.06) 0%, rgba(4, 2, 6, 0.45) 55%, rgba(2, 1, 3, 0.80) 100%)",
+                  ? `radial-gradient(circle 380px at ${cursorPx.x}px ${cursorPx.y}px, rgba(220, 38, 38, 0.08) 0%, rgba(6, 3, 8, 0.18) 54%, rgba(3, 1, 5, 0.44) 100%)`
+                  : "radial-gradient(circle 420px at 50% 38%, rgba(185, 28, 28, 0.08) 0%, rgba(6, 3, 8, 0.22) 55%, rgba(3, 1, 5, 0.46) 100%)",
               }}
               aria-hidden="true"
             />
@@ -992,7 +994,7 @@ export function ShrineCourtyard() {
 
         {/* 2. TOP LEFT: Kotak Omikuji (Skills / 印) — Nearest layer, moves fastest */}
         <div
-          className="absolute top-[4%] sm:top-[6%] left-[6%] sm:left-[8%] z-10 flex flex-col items-center cursor-pointer group"
+          className="absolute top-[4%] sm:top-[6%] left-[6%] sm:left-[8%] z-20 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("skills")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("skills")}
@@ -1048,7 +1050,7 @@ export function ShrineCourtyard() {
 
         {/* 3. TOP RIGHT: Pohon & Papan Ema (Projects / 卷) */}
         <div
-          className="absolute top-[4%] sm:top-[6%] right-[6%] sm:right-[8%] z-10 flex flex-col items-center cursor-pointer group"
+          className="absolute top-[4%] sm:top-[6%] right-[6%] sm:right-[8%] z-20 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("projects")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("projects")}
@@ -1104,7 +1106,7 @@ export function ShrineCourtyard() {
 
         {/* 4. MID LEFT: Bejana Air Chōzubachi (About Me / 影) */}
         <div
-          className="absolute top-[34%] sm:top-[40%] left-[2%] sm:left-[4%] z-10 flex flex-col items-center cursor-pointer group"
+          className="absolute top-[34%] sm:top-[40%] left-[2%] sm:left-[4%] z-20 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("about")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("about")}
@@ -1160,7 +1162,7 @@ export function ShrineCourtyard() {
 
         {/* 5. MID RIGHT: Lentera Kasuga Tōrō (Contact / 結) */}
         <div
-          className="absolute top-[34%] sm:top-[40%] right-[2%] sm:right-[4%] z-10 flex flex-col items-center cursor-pointer group"
+          className="absolute top-[34%] sm:top-[40%] right-[2%] sm:right-[4%] z-20 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("contact")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("contact")}
@@ -1216,7 +1218,7 @@ export function ShrineCourtyard() {
 
         {/* 6. BOTTOM CENTER: Batu Pijakan Taman Zen (Experience / 歩) — deepest in scene, moves least */}
         <div
-          className="absolute bottom-[1.5%] sm:bottom-[3%] left-1/2 z-10 flex flex-col items-center cursor-pointer group"
+          className="absolute bottom-[1.5%] sm:bottom-[3%] left-1/2 z-20 flex flex-col items-center cursor-pointer group"
           onMouseEnter={() => handleHoverShrine("experience")}
           onMouseLeave={() => handleHoverShrine(null)}
           onClick={() => handleOpenShrine("experience")}

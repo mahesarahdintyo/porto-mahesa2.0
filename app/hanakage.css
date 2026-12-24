@@ -97,7 +97,7 @@
 
 [data-hanakage-theme="yurei"] .hanakage-vignette {
   opacity: 1;
-  background: radial-gradient(ellipse 72% 68% at 50% 42%, rgba(0, 0, 0, 0.12) 25%, rgba(2, 1, 4, 0.88) 100%);
+  background: radial-gradient(ellipse 76% 72% at 50% 44%, rgba(0, 0, 0, 0.04) 32%, rgba(3, 2, 6, 0.62) 100%);
 }
 
 .hanakage-fog {

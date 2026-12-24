@@ -28,11 +28,11 @@ function Sculpted3DArtifact({
   const src = isDark ? config.yureiSrc : config.hanamiSrc
 
   const baseShadow = isDark
-    ? "brightness(0.76) contrast(1.1) drop-shadow(0 16px 20px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 10px rgba(153, 27, 27, 0.25))"
+    ? "brightness(0.98) contrast(1.08) drop-shadow(0 16px 20px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 12px rgba(220, 38, 38, 0.28))"
     : "drop-shadow(0 12px 16px rgba(62, 32, 18, 0.28))"
 
   const hoverShadow = isDark
-    ? "brightness(1.06) contrast(1.08) drop-shadow(0 20px 26px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 24px rgba(220, 38, 38, 0.52))"
+    ? "brightness(1.14) contrast(1.08) drop-shadow(0 20px 26px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 26px rgba(239, 68, 68, 0.58))"
     : config.isLantern
       ? "drop-shadow(0 18px 22px rgba(62, 32, 18, 0.34)) drop-shadow(0 0 22px rgba(255, 195, 95, 0.55))"
       : "drop-shadow(0 18px 22px rgba(62, 32, 18, 0.34)) drop-shadow(0 0 20px rgba(232, 137, 159, 0.42))"
@@ -46,15 +46,17 @@ function Sculpted3DArtifact({
         perspective: "800px",
       }}
     >
-      {/* Optional ambient aura behind centerpiece / lantern */}
-      {config.hasAura && (
+      {/* Ambient aura: shown behind centerpiece/lantern in Hanami, and subtle rim light behind all artifacts in Yūrei */}
+      {(config.hasAura || isDark) && (
         <div
           className={`absolute inset-2 rounded-full pointer-events-none transition-all duration-500 blur-lg ${
-            isHovered ? "opacity-95 scale-110" : "opacity-55 scale-95"
+            isHovered ? "opacity-95 scale-110" : isDark ? "opacity-65 scale-95" : "opacity-55 scale-95"
           }`}
           style={{
             background: isDark
-              ? "radial-gradient(circle, rgba(185,28,28,0.42) 0%, rgba(122,111,163,0.16) 45%, transparent 72%)"
+              ? config.hasAura
+                ? "radial-gradient(circle, rgba(220,38,38,0.42) 0%, rgba(122,111,163,0.22) 48%, transparent 74%)"
+                : "radial-gradient(circle, rgba(185,28,28,0.28) 0%, rgba(145,125,210,0.18) 52%, transparent 74%)"
               : config.isLantern
                 ? "radial-gradient(circle, rgba(255,195,95,0.36) 0%, transparent 70%)"
                 : "radial-gradient(circle, rgba(232,137,159,0.35) 0%, transparent 70%)",
