@@ -1290,7 +1290,7 @@ export function ShrineCourtyard() {
         >
           <Sparkles
             className="w-3.5 h-3.5 animate-pulse"
-            style={{ color: isDark ? "#c8b8ff" : "var(--accent-seal)" }}
+            style={{ color: isDark ? "#f87171" : "var(--accent-seal)" }}
           />
           <span>
             {hoveredShrine
@@ -1304,7 +1304,7 @@ export function ShrineCourtyard() {
       <ShrineChamberModal
         activeShrine={activeShrine}
         onClose={() => setActiveShrine(null)}
-        onSelectShrine={(id) => handleOpenShrine(id)}
+        onSelectShrine={(id) => setActiveShrine(id)}
       />
 
       {/* Shoji Door Entrance Experience: appears on first visit & on manual replay */}

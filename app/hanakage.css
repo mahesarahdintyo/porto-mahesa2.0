@@ -998,3 +998,35 @@ html.hanakage-flicker {
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
+/* Dedicated Shrine Chamber animations */
+@keyframes hanakage-chamber-enter {
+  from { opacity: 0; transform: translateY(16px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes hanakage-water-ripple {
+  0%   { transform: scale(0.55); opacity: 0.55; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
+@keyframes hanakage-omikuji-shake {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  15%      { transform: rotate(-10deg) translateY(-6px); }
+  30%      { transform: rotate(10deg) translateY(-3px); }
+  45%      { transform: rotate(-8deg) translateY(-7px); }
+  60%      { transform: rotate(8deg) translateY(-2px); }
+  75%      { transform: rotate(-4deg) translateY(-4px); }
+  90%      { transform: rotate(4deg) translateY(-1px); }
+}
+
+@keyframes hanakage-prayer-ascend {
+  0%   { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); filter: brightness(1); }
+  45%  { opacity: 0.9; transform: translateY(-28px) scale(0.95) rotate(-2deg); filter: brightness(1.4) drop-shadow(0 0 18px rgba(239, 68, 68, 0.7)); }
+  100% { opacity: 0; transform: translateY(-90px) scale(0.65) rotate(3deg); filter: brightness(2) blur(4px); }
+}
+
+@keyframes hanakage-ema-swing {
+  0%, 100% { transform: rotate(-0.8deg); }
+  50%      { transform: rotate(0.8deg); }
+}

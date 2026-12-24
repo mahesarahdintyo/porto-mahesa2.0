@@ -2,15 +2,16 @@
 
 import React, { useState, useEffect, useRef } from "react"
 import { useHanakageTheme } from "./theme-provider"
-import { usePortfolioData } from "./portfolio-data-provider"
 import { playZenSound } from "@/lib/sound"
-import { X, ArrowUp } from "lucide-react"
-import { HeroSection } from "./hero-section"
-import { AboutSection } from "./about-section"
-import { ExperienceSection } from "./experience-section"
-import { SkillsSection } from "./skills-section"
-import { ProjectsSection } from "./projects-section"
-import { ContactSection } from "./contact-section"
+import { X } from "lucide-react"
+import {
+  HeroChamber,
+  AboutChamber,
+  ExperienceChamber,
+  ProjectsChamber,
+  SkillsChamber,
+  ContactChamber,
+} from "./shrine-chambers"
 
 export type ShrineId = "hero" | "about" | "experience" | "projects" | "skills" | "contact"
 
@@ -20,15 +21,65 @@ interface ShrineInfo {
   kanji: string
   subtitle: string
   artifactName: string
+  hanamiImg: string
+  yureiImg: string
 }
 
 export const SHRINES: ShrineInfo[] = [
-  { id: "hero", name: "Home", kanji: "始", subtitle: "序章・Hajime", artifactName: "Torii Gate" },
-  { id: "about", name: "About Me", kanji: "影", subtitle: "物語・Monogatari", artifactName: "Stone Chōzubachi" },
-  { id: "experience", name: "Experience", kanji: "歩", subtitle: "歩み・Ayumi", artifactName: "Stepping Stones" },
-  { id: "projects", name: "Projects", kanji: "卷", subtitle: "絵巻・Emaki", artifactName: "Ema Plaque" },
-  { id: "skills", name: "Skills", kanji: "印", subtitle: "印章・Inshō", artifactName: "Omikuji Box" },
-  { id: "contact", name: "Contact", kanji: "結", subtitle: "結び・Tegami", artifactName: "Tōrō Lantern" },
+  {
+    id: "hero",
+    name: "Home",
+    kanji: "始",
+    subtitle: "序章 ・ Sanctuary Codex",
+    artifactName: "Torii Gate",
+    hanamiImg: "/images/courtyard/torii-hanami.png",
+    yureiImg: "/images/courtyard/torii-yurei.png",
+  },
+  {
+    id: "about",
+    name: "About Me",
+    kanji: "影",
+    subtitle: "物語 ・ Reflection Basin",
+    artifactName: "Chōzubachi",
+    hanamiImg: "/images/courtyard/chozubachi-hanami.png",
+    yureiImg: "/images/courtyard/chozubachi-yurei.png",
+  },
+  {
+    id: "experience",
+    name: "Experience",
+    kanji: "歩",
+    subtitle: "歩み ・ Path of Footsteps",
+    artifactName: "Stepping Stones",
+    hanamiImg: "/images/courtyard/stones-hanami.png",
+    yureiImg: "/images/courtyard/stones-yurei.png",
+  },
+  {
+    id: "projects",
+    name: "Projects",
+    kanji: "卷",
+    subtitle: "絵巻 ・ Gallery of Ema",
+    artifactName: "Ema Plaque",
+    hanamiImg: "/images/courtyard/ema-hanami.png",
+    yureiImg: "/images/courtyard/ema-yurei.png",
+  },
+  {
+    id: "skills",
+    name: "Skills",
+    kanji: "印",
+    subtitle: "印章 ・ Omikuji Fortune",
+    artifactName: "Omikuji Box",
+    hanamiImg: "/images/courtyard/omikuji-hanami.png",
+    yureiImg: "/images/courtyard/omikuji-yurei.png",
+  },
+  {
+    id: "contact",
+    name: "Contact",
+    kanji: "結",
+    subtitle: "結び ・ Prayer Altar",
+    artifactName: "Kasuga Tōrō",
+    hanamiImg: "/images/courtyard/toro-hanami.png",
+    yureiImg: "/images/courtyard/toro-yurei.png",
+  },
 ]
 
 interface ShrineChamberModalProps {
@@ -43,43 +94,36 @@ export function ShrineChamberModal({
   onSelectShrine,
 }: ShrineChamberModalProps) {
   const { theme } = useHanakageTheme()
-  const { profile } = usePortfolioData()
   const isDark = theme === "yurei"
 
   const [doorsOpen, setDoorsOpen] = useState(false)
-  const [activeSection, setActiveSection] = useState<ShrineId>(activeShrine || "hero")
+  const [chamberKey, setChamberKey] = useState(0)
   const isClosingRef = useRef(false)
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const isManualScrollRef = useRef(false)
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const wasOpenRef = useRef(false)
 
-  // Handle opening Shoji slide animation
+  // Open Shoji doors only when transitioning from closed -> open
   useEffect(() => {
-    if (activeShrine) {
+    if (activeShrine && !wasOpenRef.current) {
+      wasOpenRef.current = true
       isClosingRef.current = false
       setDoorsOpen(false)
       playZenSound("shoji", isDark)
-      const timer = setTimeout(() => {
-        setDoorsOpen(true)
-      }, 40)
+      const timer = setTimeout(() => setDoorsOpen(true), 45)
       return () => clearTimeout(timer)
+    }
+    if (!activeShrine) {
+      wasOpenRef.current = false
     }
   }, [activeShrine, isDark])
 
-  // Smooth scroll to initial section on entrance
+  // Reset scroll position and trigger enter animation when switching chambers
   useEffect(() => {
     if (activeShrine) {
-      setActiveSection(activeShrine)
-      const timer = setTimeout(() => {
-        const el = document.getElementById(`shrine-section-${activeShrine}`)
-        if (el) {
-          isManualScrollRef.current = true
-          el.scrollIntoView({ behavior: "smooth", block: "start" })
-          setTimeout(() => {
-            isManualScrollRef.current = false
-          }, 800)
-        }
-      }, 250)
-      return () => clearTimeout(timer)
+      setChamberKey((k) => k + 1)
+      if (contentRef.current) {
+        contentRef.current.scrollTo({ top: 0, behavior: "auto" })
+      }
     }
   }, [activeShrine])
 
@@ -92,97 +136,91 @@ export function ShrineChamberModal({
     setTimeout(() => {
       onClose()
       isClosingRef.current = false
-    }, 400)
+    }, 420)
+  }
+
+  const handleWarp = (id: ShrineId) => {
+    if (id === activeShrine) return
+    if (id === "about") playZenSound("water", isDark)
+    else if (id === "skills") playZenSound("bamboo", isDark)
+    else if (id === "contact") playZenSound("flame", isDark)
+    else if (id === "projects") playZenSound("chime", isDark)
+    else if (id === "experience") playZenSound("wood", isDark)
+    else playZenSound("gong", isDark)
+    onSelectShrine(id)
   }
 
   // Close on ESC key
   useEffect(() => {
     if (!activeShrine) return
-
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        handleGracefulClose()
-      }
+      if (e.key === "Escape") handleGracefulClose()
     }
-
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [activeShrine, isDark])
 
-  // Scroll to section handler
-  const scrollToSection = (id: ShrineId) => {
-    setActiveSection(id)
-    onSelectShrine(id)
-    playZenSound("paper", isDark)
-    const element = document.getElementById(`shrine-section-${id}`)
-    if (element) {
-      isManualScrollRef.current = true
-      element.scrollIntoView({ behavior: "smooth", block: "start" })
-      setTimeout(() => {
-        isManualScrollRef.current = false
-      }, 700)
-    }
-  }
-
-  // Zero-lag asynchronous ScrollSpy using IntersectionObserver
-  useEffect(() => {
-    if (!doorsOpen) return
-    const container = scrollContainerRef.current
-    if (!container) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (isManualScrollRef.current) return
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const id = entry.target.getAttribute("data-shrine-id") as ShrineId
-            if (id) {
-              setActiveSection(id)
-            }
-          }
-        })
-      },
-      {
-        root: container,
-        rootMargin: "-15% 0px -65% 0px",
-        threshold: 0,
-      }
-    )
-
-    SHRINES.forEach((s) => {
-      const el = document.getElementById(`shrine-section-${s.id}`)
-      if (el) observer.observe(el)
-    })
-
-    return () => observer.disconnect()
-  }, [doorsOpen])
-
   if (!activeShrine) return null
 
-  const currentIdx = SHRINES.findIndex((s) => s.id === activeSection)
+  const currentInfo = SHRINES.find((s) => s.id === activeShrine) || SHRINES[0]
+  const currentIdx = SHRINES.findIndex((s) => s.id === activeShrine)
+  const accent = isDark ? "#ef4444" : "#b23a2e"
+  const accentText = isDark ? "#f87171" : "#8e2b20"
+  const accentSoft = isDark ? "rgba(220, 38, 38, 0.16)" : "rgba(178, 58, 46, 0.1)"
+  const borderCol = isDark ? "rgba(220, 38, 38, 0.25)" : "rgba(178, 58, 46, 0.22)"
+
+  const renderChamber = () => {
+    switch (activeShrine) {
+      case "hero":
+        return <HeroChamber onWarp={handleWarp} />
+      case "about":
+        return <AboutChamber />
+      case "experience":
+        return <ExperienceChamber />
+      case "projects":
+        return <ProjectsChamber />
+      case "skills":
+        return <SkillsChamber />
+      case "contact":
+        return <ContactChamber />
+    }
+  }
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Hanakage Shrine Chamber"
+      aria-label={`${currentInfo.name} Shrine Chamber`}
       className="fixed inset-0 z-50 flex flex-col w-screen h-screen overflow-hidden select-none"
       style={{
-        background: "var(--bg-base)",
+        background: isDark
+          ? "radial-gradient(ellipse 80% 70% at 50% 35%, rgba(28, 12, 16, 0.94) 0%, rgba(8, 5, 8, 0.97) 100%)"
+          : "radial-gradient(ellipse 85% 75% at 50% 30%, rgba(254, 249, 240, 0.94) 0%, rgba(242, 230, 210, 0.96) 100%)",
+        backdropFilter: "blur(12px)",
       }}
     >
-      {/* Sliding Shoji Panels across the entire viewport */}
+      {/* Subtle Ambient Chamber Backdrop Pattern */}
+      <div
+        className="absolute inset-0 pointer-events-none opacity-25"
+        style={{
+          backgroundImage: `repeating-radial-gradient(circle at 50% 42%, transparent 0, transparent 34px, ${accent}22 34px, ${accent}22 35px)`,
+          maskImage: "radial-gradient(ellipse 70% 65% at 50% 42%, black 20%, transparent 82%)",
+          WebkitMaskImage: "radial-gradient(ellipse 70% 65% at 50% 42%, black 20%, transparent 82%)",
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Sliding Shoji Doors Transition */}
       <div
         className="absolute inset-0 pointer-events-none z-40 flex overflow-hidden"
         aria-hidden="true"
       >
-        {/* Left Shoji Panel */}
         <div
           className="w-1/2 h-full transition-transform duration-500 ease-in-out border-r"
           style={{
             transform: doorsOpen ? "translateX(-100%)" : "translateX(0)",
-            background: isDark ? "#17131e" : "#fdf6ec",
-            borderColor: isDark ? "#3c324c" : "#8e2b20",
+            background: isDark ? "#120c10" : "#fdf6ec",
+            borderColor: isDark ? "#4a1e24" : "#8e2b20",
             boxShadow: "10px 0 35px rgba(0,0,0,0.5)",
           }}
         >
@@ -190,22 +228,20 @@ export function ShrineChamberModal({
             className="w-full h-full opacity-25"
             style={{
               backgroundImage: isDark
-                ? `linear-gradient(to right, rgba(122,111,163,0.4) 1px, transparent 1px),
-                   linear-gradient(to bottom, rgba(122,111,163,0.4) 1px, transparent 1px)`
+                ? `linear-gradient(to right, rgba(220,38,38,0.28) 1px, transparent 1px),
+                   linear-gradient(to bottom, rgba(220,38,38,0.28) 1px, transparent 1px)`
                 : `linear-gradient(to right, rgba(142,43,32,0.3) 1px, transparent 1px),
                    linear-gradient(to bottom, rgba(142,43,32,0.3) 1px, transparent 1px)`,
-              backgroundSize: "36px 36px",
+              backgroundSize: "38px 38px",
             }}
           />
         </div>
-
-        {/* Right Shoji Panel */}
         <div
           className="w-1/2 h-full transition-transform duration-500 ease-in-out border-l"
           style={{
             transform: doorsOpen ? "translateX(100%)" : "translateX(0)",
-            background: isDark ? "#17131e" : "#fdf6ec",
-            borderColor: isDark ? "#3c324c" : "#8e2b20",
+            background: isDark ? "#120c10" : "#fdf6ec",
+            borderColor: isDark ? "#4a1e24" : "#8e2b20",
             boxShadow: "-10px 0 35px rgba(0,0,0,0.5)",
           }}
         >
@@ -213,366 +249,136 @@ export function ShrineChamberModal({
             className="w-full h-full opacity-25"
             style={{
               backgroundImage: isDark
-                ? `linear-gradient(to right, rgba(122,111,163,0.4) 1px, transparent 1px),
-                   linear-gradient(to bottom, rgba(122,111,163,0.4) 1px, transparent 1px)`
+                ? `linear-gradient(to right, rgba(220,38,38,0.28) 1px, transparent 1px),
+                   linear-gradient(to bottom, rgba(220,38,38,0.28) 1px, transparent 1px)`
                 : `linear-gradient(to right, rgba(142,43,32,0.3) 1px, transparent 1px),
                    linear-gradient(to bottom, rgba(142,43,32,0.3) 1px, transparent 1px)`,
-              backgroundSize: "36px 36px",
+              backgroundSize: "38px 38px",
             }}
           />
         </div>
       </div>
 
-      {/* Main Split Layout: Fixed Sticky Left Navigation + Continuous Scrollable Right Content */}
-      <div className="relative z-10 w-full h-full flex flex-col md:flex-row overflow-hidden">
-        {/* ========================================================
-            1. DESKTOP STICKY ZEN SIDEBAR (Left Panel)
-            ======================================================== */}
-        <aside
-          className="hidden md:flex flex-col justify-between w-56 lg:w-64 border-r shrink-0 p-4 select-none"
-          style={{
-            borderColor: "var(--border-color)",
-            background: isDark ? "#12100e" : "#fbf5ea",
-          }}
-        >
-          {/* Top Brand / Profile Card (Without UI/UX & Web Dev badge boxes) */}
-          <div className="space-y-3">
-            <div
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-[10px] font-mono uppercase tracking-widest"
-              style={{
-                borderColor: isDark ? "var(--accent-ghost, #7a6fa3)" : "var(--accent-seal)",
-                color: isDark ? "var(--accent-ghost, #7a6fa3)" : "var(--accent-seal)",
-                background: isDark ? "rgba(122, 111, 163, 0.12)" : "rgba(178, 58, 46, 0.08)",
-              }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-              <span>花影神社 ・ 本殿</span>
-            </div>
-
-            <div>
-              <h2
-                className="text-2xl font-black uppercase tracking-tight font-serif"
-                style={{ color: "var(--text-primary)" }}
+      {/* ── TOP COMPACT CHAMBER HUD ── */}
+      <header
+        className="relative z-20 px-4 sm:px-8 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md"
+        style={{
+          borderColor: borderCol,
+          background: isDark ? "rgba(12, 8, 10, 0.72)" : "rgba(251, 245, 234, 0.75)",
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 p-1"
+            style={{ borderColor: borderCol, background: accentSoft }}
+          >
+            <img
+              src={isDark ? currentInfo.yureiImg : currentInfo.hanamiImg}
+              alt={currentInfo.artifactName}
+              className="w-full h-full object-contain"
+              draggable={false}
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className="font-serif font-bold text-xs px-1.5 py-0.5 rounded border leading-none"
+                style={{ borderColor: borderCol, color: accentText, background: accentSoft }}
               >
-                {profile?.name || "Hanakage"}
-              </h2>
-              <p className="text-xs opacity-60 font-mono mt-1" style={{ color: "var(--text-muted)" }}>
-                {profile?.title || "Interface Designer & Developer"}
-              </p>
-            </div>
-          </div>
-
-          {/* Center Navigation List with ScrollSpy */}
-          <div className="my-auto py-6 space-y-2">
-            <div className="text-[10px] font-mono uppercase tracking-widest opacity-50 px-2 mb-2 flex items-center justify-between">
-              <span>NAVIGATION</span>
-              <span>▼</span>
-            </div>
-
-            <nav className="space-y-1.5">
-              {SHRINES.map((s, idx) => {
-                const isActive = activeSection === s.id
-                return (
-                  <button
-                    key={s.id}
-                    onClick={() => scrollToSection(s.id)}
-                    className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
-                      isActive
-                        ? "shadow-sm font-semibold"
-                        : "opacity-65 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 border-transparent"
-                    }`}
-                    style={{
-                      borderColor: isActive
-                        ? isDark
-                          ? "var(--accent-ghost, #7a6fa3)"
-                          : "var(--accent-seal)"
-                        : "transparent",
-                      background: isActive
-                        ? isDark
-                          ? "rgba(122, 111, 163, 0.18)"
-                          : "rgba(178, 58, 46, 0.1)"
-                        : "transparent",
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-xs opacity-50">
-                        0{idx + 1}
-                      </span>
-                      <span
-                        className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs border font-serif"
-                        style={{
-                          borderColor: isActive
-                            ? isDark
-                              ? "var(--accent-ghost, #7a6fa3)"
-                              : "var(--accent-seal)"
-                            : "var(--border-color)",
-                          color: isActive
-                            ? isDark
-                              ? "var(--accent-ghost, #c8b8ff)"
-                              : "var(--accent-seal)"
-                            : "var(--text-muted)",
-                        }}
-                      >
-                        {s.kanji}
-                      </span>
-                      <div>
-                        <div className="text-xs tracking-wide">
-                          {s.name}
-                        </div>
-                        <p className="text-[10px] font-mono opacity-50 line-clamp-1">
-                          {s.artifactName}
-                        </p>
-                      </div>
-                    </div>
-
-                    {isActive && (
-                      <span
-                        className="w-1.5 h-1.5 rounded-full"
-                        style={{
-                          background: isDark
-                            ? "var(--accent-ghost, #c8b8ff)"
-                            : "var(--accent-seal)",
-                        }}
-                      />
-                    )}
-                  </button>
-                )
-              })}
-            </nav>
-          </div>
-
-          {/* Bottom Footer Section: Section Indicator & Return Button */}
-          <div className="space-y-4 pt-4 border-t" style={{ borderColor: "var(--border-color)" }}>
-            <div className="flex items-center justify-between text-xs font-mono opacity-60 px-1">
-              <span>SECTION</span>
-              <span className="font-bold">
-                0{currentIdx + 1} / 06
+                {currentInfo.kanji}
+              </span>
+              <span className="font-bold text-sm sm:text-base truncate" style={{ color: "var(--text-primary)" }}>
+                {currentInfo.name}
+              </span>
+              <span className="hidden sm:inline text-[10px] font-mono opacity-55">
+                0{currentIdx + 1}/06
               </span>
             </div>
-
-            <button
-              onClick={handleGracefulClose}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-bold tracking-wider uppercase transition-all duration-200 hover:scale-105 active:scale-95 shadow-md cursor-pointer"
-              style={{
-                borderColor: isDark ? "var(--accent-ghost, #7a6fa3)" : "var(--accent-seal)",
-                background: isDark ? "rgba(122, 111, 163, 0.18)" : "rgba(178, 58, 46, 0.12)",
-                color: isDark ? "var(--accent-ghost, #c8b8ff)" : "var(--accent-seal)",
-              }}
-              title="Back to Outer Shrine Garden (ESC)"
-            >
-              <span className="font-serif font-bold text-sm">戻</span>
-              <span>Back to Garden (ESC)</span>
-            </button>
+            <p className="text-[10px] font-mono opacity-60 truncate">{currentInfo.subtitle}</p>
           </div>
-        </aside>
-
-        {/* ========================================================
-            2. MOBILE STICKY TOP NAVIGATION BAR
-            ======================================================== */}
-        <div
-          className="md:hidden sticky top-0 z-30 px-3 py-2 border-b flex items-center justify-between shrink-0 gap-2"
-          style={{ borderColor: "var(--border-color)", background: isDark ? "#12100e" : "#fbf5ea" }}
-        >
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs border font-serif"
-              style={{
-                borderColor: isDark ? "var(--accent-ghost, #7a6fa3)" : "var(--accent-seal)",
-                color: isDark ? "var(--accent-ghost, #c8b8ff)" : "var(--accent-seal)",
-                background: isDark ? "rgba(122,111,163,0.15)" : "rgba(178,58,46,0.1)",
-              }}
-            >
-              {SHRINES.find((s) => s.id === activeSection)?.kanji || "始"}
-            </span>
-            <span className="font-bold text-xs tracking-wide">
-              {SHRINES.find((s) => s.id === activeSection)?.name || "Home"}
-            </span>
-          </div>
-
-          {/* Quick horizontal scrollable tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto py-0.5">
-            {SHRINES.map((s) => {
-              const isCurrent = activeSection === s.id
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => scrollToSection(s.id)}
-                  className="px-2 py-1 rounded-md text-xs font-serif border transition-all cursor-pointer shrink-0"
-                  style={{
-                    borderColor: isCurrent
-                      ? isDark
-                        ? "var(--accent-ghost, #7a6fa3)"
-                        : "var(--accent-seal)"
-                      : "transparent",
-                    background: isCurrent
-                      ? isDark
-                        ? "rgba(122, 111, 163, 0.22)"
-                        : "rgba(178, 58, 46, 0.12)"
-                      : "transparent",
-                    color: isCurrent
-                      ? isDark
-                        ? "var(--accent-ghost, #c8b8ff)"
-                        : "var(--accent-seal)"
-                      : "var(--text-muted)",
-                    fontWeight: isCurrent ? 700 : 400,
-                  }}
-                >
-                  {s.kanji}
-                </button>
-              )
-            })}
-          </div>
-
-          <button
-            onClick={handleGracefulClose}
-            className="p-1.5 rounded-lg border text-xs font-bold transition-transform active:scale-95 cursor-pointer shrink-0"
-            style={{ borderColor: "var(--border-color)", color: "var(--text-primary)" }}
-            aria-label="Tutup Chamber (Kembali ke Kuil)"
-            title="Tutup & Kembali ke Taman (ESC)"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
-        {/* ========================================================
-            3. MAIN CONTINUOUS SCROLLABLE CONTENT (Right Panel)
-               - Ultra-smooth native scrolling (no forced reflow on scroll)
-            ======================================================== */}
-        <div
-          ref={scrollContainerRef}
-          className="flex-1 h-full overflow-y-auto emaki-scrollable select-text"
+        <button
+          type="button"
+          onClick={handleGracefulClose}
+          className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl border text-xs font-mono font-bold tracking-wider uppercase transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
           style={{
-            contain: "strict",
-            willChange: "scroll-position",
+            borderColor: borderCol,
+            background: accentSoft,
+            color: accentText,
           }}
+          title="Return to Shrine Courtyard (ESC)"
         >
-          <div className="w-full px-4 sm:px-8 md:px-14 py-6 sm:py-10 md:py-16 space-y-14 sm:space-y-24">
-            {/* 1. HERO SECTION (01 壱・始) */}
-            <section
-              id="shrine-section-hero"
-              data-shrine-id="hero"
-              className="scroll-mt-8"
-              style={{ contain: "layout style" }}
-            >
-              <HeroSection onNavigate={(s) => scrollToSection(s)} />
-            </section>
+          <span className="font-serif text-sm leading-none">戻</span>
+          <span className="hidden xs:inline">Garden</span>
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </header>
 
-            {/* Sacred Divider: 1 -> 2 */}
-            <div className="flex items-center justify-center gap-4 opacity-40 select-none">
-              <span className="h-px flex-1 bg-current" />
-              <span className="font-serif text-xs tracking-widest">壱・始 ➔ 弐・影</span>
-              <span className="h-px flex-1 bg-current" />
-            </div>
-
-            {/* 2. ABOUT SECTION (02 弐・影) */}
-            <section
-              id="shrine-section-about"
-              data-shrine-id="about"
-              className="scroll-mt-8"
-              style={{ contain: "layout style" }}
-            >
-              <AboutSection />
-            </section>
-
-            {/* Sacred Divider: 2 -> 3 */}
-            <div className="flex items-center justify-center gap-4 opacity-40 select-none">
-              <span className="h-px flex-1 bg-current" />
-              <span className="font-serif text-xs tracking-widest">弐・影 ➔ 参・歩</span>
-              <span className="h-px flex-1 bg-current" />
-            </div>
-
-            {/* 3. EXPERIENCE SECTION (03 参・歩) */}
-            <section
-              id="shrine-section-experience"
-              data-shrine-id="experience"
-              className="scroll-mt-8"
-              style={{ contain: "layout style" }}
-            >
-              <ExperienceSection />
-            </section>
-
-            {/* Sacred Divider: 3 -> 4 */}
-            <div className="flex items-center justify-center gap-4 opacity-40 select-none">
-              <span className="h-px flex-1 bg-current" />
-              <span className="font-serif text-xs tracking-widest">参・歩 ➔ 四・卷</span>
-              <span className="h-px flex-1 bg-current" />
-            </div>
-
-            {/* 4. PROJECTS SECTION (04 四・卷) */}
-            <section
-              id="shrine-section-projects"
-              data-shrine-id="projects"
-              className="scroll-mt-8"
-              style={{ contain: "layout style" }}
-            >
-              <ProjectsSection />
-            </section>
-
-            {/* Sacred Divider: 4 -> 5 */}
-            <div className="flex items-center justify-center gap-4 opacity-40 select-none">
-              <span className="h-px flex-1 bg-current" />
-              <span className="font-serif text-xs tracking-widest">四・卷 ➔ 五・印</span>
-              <span className="h-px flex-1 bg-current" />
-            </div>
-
-            {/* 5. SKILLS SECTION (05 五・印) */}
-            <section
-              id="shrine-section-skills"
-              data-shrine-id="skills"
-              className="scroll-mt-8"
-              style={{ contain: "layout style" }}
-            >
-              <SkillsSection />
-            </section>
-
-            {/* Sacred Divider: 5 -> 6 */}
-            <div className="flex items-center justify-center gap-4 opacity-40 select-none">
-              <span className="h-px flex-1 bg-current" />
-              <span className="font-serif text-xs tracking-widest">五・印 ➔ 六・結</span>
-              <span className="h-px flex-1 bg-current" />
-            </div>
-
-            {/* 6. CONTACT SECTION (06 六・結) */}
-            <section
-              id="shrine-section-contact"
-              data-shrine-id="contact"
-              className="scroll-mt-8 pb-16"
-              style={{ contain: "layout style" }}
-            >
-              <ContactSection />
-            </section>
-
-            {/* Chamber Bottom Footer */}
-            <div
-              className="pt-8 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs opacity-60 font-mono select-none"
-              style={{ borderColor: "var(--border-color)" }}
-            >
-              <p>© 2026 {profile?.name || "Hanakage Portfolio"} — 花影神社</p>
-
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={() => scrollToSection("hero")}
-                  className="hover:underline hover:opacity-100 cursor-pointer flex items-center gap-1"
-                >
-                  <ArrowUp className="w-3.5 h-3.5" />
-                  <span>Back to Top</span>
-                </button>
-                <span>・</span>
-                <button
-                  onClick={handleGracefulClose}
-                  className="hover:underline hover:opacity-100 cursor-pointer font-bold"
-                  style={{
-                    color: isDark ? "var(--accent-ghost, #c8b8ff)" : "var(--accent-seal)",
-                  }}
-                >
-                  Exit to Garden ⛩️
-                </button>
-              </div>
-            </div>
-          </div>
+      {/* ── CENTER STAGE: Dedicated Single-Chamber Content ── */}
+      <div
+        ref={contentRef}
+        className="relative z-10 flex-1 overflow-y-auto emaki-scrollable select-text px-4 sm:px-8 py-6 sm:py-10 flex flex-col"
+      >
+        <div
+          key={`${activeShrine}-${chamberKey}`}
+          className="w-full my-auto"
+          style={{ animation: "hanakage-chamber-enter 0.35s ease-out both" }}
+        >
+          {renderChamber()}
         </div>
       </div>
+
+      {/* ── BOTTOM RPG QUICK-SLOT ARTIFACT DOCK ── */}
+      <nav
+        aria-label="Shrine Quick-Slot Navigation"
+        className="relative z-20 px-3 sm:px-6 pb-3 sm:pb-4 pt-2 flex justify-center shrink-0 pointer-events-none"
+      >
+        <div
+          className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl border backdrop-blur-xl shadow-2xl overflow-x-auto max-w-full"
+          style={{
+            borderColor: borderCol,
+            background: isDark ? "rgba(14, 9, 12, 0.88)" : "rgba(253, 246, 236, 0.9)",
+            boxShadow: isDark
+              ? "0 12px 32px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.06)"
+              : "0 10px 28px rgba(84,48,26,0.18), inset 0 1px 0 rgba(255,255,255,0.85)",
+          }}
+        >
+          {SHRINES.map((shrine) => {
+            const isActive = shrine.id === activeShrine
+            return (
+              <button
+                key={shrine.id}
+                type="button"
+                onClick={() => handleWarp(shrine.id)}
+                className={`group relative flex flex-col sm:flex-row items-center gap-1 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border transition-all duration-200 cursor-pointer shrink-0 ${
+                  isActive ? "scale-105" : "opacity-65 hover:opacity-100 hover:-translate-y-0.5"
+                }`}
+                style={{
+                  borderColor: isActive ? accent : "transparent",
+                  background: isActive ? accentSoft : "transparent",
+                  boxShadow: isActive ? `0 0 16px ${accent}33` : undefined,
+                }}
+                title={`${shrine.name} — ${shrine.artifactName}`}
+              >
+                <img
+                  src={isDark ? shrine.yureiImg : shrine.hanamiImg}
+                  alt={shrine.name}
+                  draggable={false}
+                  className="w-7 h-6 sm:w-8 sm:h-7 object-contain transition-transform duration-200 group-hover:scale-110"
+                />
+                <span
+                  className="text-[10px] sm:text-xs font-mono font-semibold whitespace-nowrap"
+                  style={{ color: isActive ? accentText : "var(--text-primary)" }}
+                >
+                  <span className="sm:hidden font-serif">{shrine.kanji}</span>
+                  <span className="hidden sm:inline">{shrine.name}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </nav>
     </div>
   )
 }
