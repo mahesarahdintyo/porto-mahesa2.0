@@ -768,23 +768,24 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     })
 
     // 1B. Front carved stone approach steps (Ishidan) & outer pavers grounding the pedestal
-    const stepTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.85, 0.22, 0.76)), paleStoneMat)
-    stepTop.position.set(0, -0.11, 5.72)
+    // Offset vertically & tucked cleanly behind the curved rim so zero faces are coplanar (no Z-fighting)
+    const stepTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.84, 0.26, 0.92)), paleStoneMat)
+    stepTop.position.set(0, -0.17, 5.76) // top y = -0.04 (4cm below pedestal y = 0), front z = 6.22
     stepTop.castShadow = config.shadows
     stepTop.receiveShadow = true
     scene.add(stepTop)
 
-    const stepLower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.25, 0.23, 0.78)), pathStoneMat)
-    stepLower.position.set(0, -0.335, 6.28)
+    const stepLower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.84, 0.24, 0.96)), pathStoneMat)
+    stepLower.position.set(0, -0.35, 6.34) // top y = -0.23, bottom y = -0.47 (grounded below outerFloor -0.45)
     stepLower.castShadow = config.shadows
     stepLower.receiveShadow = true
     scene.add(stepLower)
 
-    const curbGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.34, 1.32))
-    ;[-1.56, 1.56].forEach((x) => {
+    const curbGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.5, 1.54))
+    ;[-1.565, 1.565].forEach((x) => {
       const curb = new THREE.Mesh(curbGeo, stoneMat)
-      curb.position.set(x, -0.28, 5.95)
-      curb.rotation.x = 0.14
+      curb.position.set(x, -0.22, 6.06) // inner face ±1.425 clears step edges ±1.42
+      curb.rotation.x = 0.18
       curb.castShadow = config.shadows
       curb.receiveShadow = true
       scene.add(curb)
