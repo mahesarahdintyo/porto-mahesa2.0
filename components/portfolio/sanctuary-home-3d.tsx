@@ -193,6 +193,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const resetCamRef = useRef<(() => void) | null>(null)
   const focusScreenRef = useRef<((active: boolean) => void) | null>(null)
   const videoFrameDirtyRef = useRef(true)
+  const posterSeekedRef = useRef(false)
+  const videoReadyRef = useRef(false)
 
   const [codexOpen, setCodexOpen] = useState(false)
   const [videoMuted, setVideoMuted] = useState(true)
@@ -224,14 +226,25 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setVideoTime(0)
     setVideoMuted(true)
     videoFrameDirtyRef.current = true
+    posterSeekedRef.current = false
+    videoReadyRef.current = false
     focusScreenRef.current?.(false)
     const vid = videoRef.current
     if (vid) {
       vid.pause()
       vid.loop = false
       vid.muted = true
-      vid.load()
+      // If Chromium already has this exact source buffered from cache, promote it immediately
+      const matchesSrc = customVideoUrl
+        ? vid.currentSrc === customVideoUrl
+        : vid.currentSrc.endsWith(activeVideoSrc)
+      if (matchesSrc && vid.readyState >= 2) {
+        videoReadyRef.current = true
+        setHasRealVideo(true)
+        seekToPoster(vid)
+      }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeVideoSrc])
 
   const seekToPoster = (vid: HTMLVideoElement) => {
@@ -241,10 +254,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     vid.pause()
     vid.loop = false
     vid.muted = true
-    try {
-      vid.currentTime = safeTime
-    } catch {
-      // Ignore seek errors before metadata is ready
+    posterSeekedRef.current = true
+    if (Math.abs(vid.currentTime - safeTime) > 0.08) {
+      try {
+        vid.currentTime = safeTime
+      } catch {
+        // Ignore seek errors before metadata is ready
+      }
     }
     videoFrameDirtyRef.current = true
   }
@@ -312,15 +328,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     renderer.shadowMap.enabled = config.shadows
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = isDark ? 1.15 : 1.08
+    renderer.toneMappingExposure = isDark ? 1.4 : 1.08
     container.innerHTML = ""
     container.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    const bgHex = isDark ? 0x090508 : 0xf4e8d6
+    const bgHex = isDark ? 0x16101d : 0xf4e8d6
     scene.background = new THREE.Color(bgHex)
     if (config.enableFog) {
-      scene.fog = new THREE.FogExp2(bgHex, isDark ? 0.048 : 0.032)
+      scene.fog = new THREE.FogExp2(bgHex, isDark ? 0.026 : 0.032)
     }
 
     const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 80)
@@ -356,17 +372,17 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     // ── Lighting ──
     const hemi = new THREE.HemisphereLight(
-      isDark ? 0x5c3a44 : 0xfff8eb,
-      isDark ? 0x160a0e : 0xcba682,
-      isDark ? 0.95 : 1.25
+      isDark ? 0x9b82b5 : 0xfff8eb,
+      isDark ? 0x362230 : 0xcba682,
+      isDark ? 1.65 : 1.25
     )
     scene.add(hemi)
 
     const keyLight = new THREE.DirectionalLight(
-      isDark ? 0xc8b8ff : 0xffe4b5,
-      isDark ? 1.15 : 2.1
+      isDark ? 0xdcd0ff : 0xffe4b5,
+      isDark ? 2.15 : 2.1
     )
-    keyLight.position.set(5.5, 9.5, 6.5)
+    keyLight.position.set(5.5, 9.5, isDark ? 8.0 : 6.5)
     if (config.shadows) {
       keyLight.castShadow = true
       keyLight.shadow.mapSize.width = 1024
@@ -382,17 +398,17 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     scene.add(keyLight)
 
     const rimLight = new THREE.DirectionalLight(
-      isDark ? 0xdc2626 : 0xf4a8b8,
-      isDark ? 1.35 : 0.75
+      isDark ? 0xff4d60 : 0xf4a8b8,
+      isDark ? 1.85 : 0.75
     )
     rimLight.position.set(-5, 4, -6)
     scene.add(rimLight)
 
     // ── Courtyard Stone Pedestal Floor ──
     const floorMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0x181014 : 0xe5d3ba,
-      roughness: isDark ? 0.62 : 0.85,
-      metalness: isDark ? 0.25 : 0.05,
+      color: isDark ? 0x2f232e : 0xe5d3ba,
+      roughness: isDark ? 0.68 : 0.85,
+      metalness: isDark ? 0.18 : 0.05,
     })
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.1, 0.45, 48), floorMat)
     pedestal.position.y = -0.225
@@ -401,13 +417,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     // Concentric ritual / Karesansui rings on the floor
     const ringMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0xdc2626 : 0xb23a2e,
-      emissive: isDark ? 0x7f1d1d : 0x8e2b20,
-      emissiveIntensity: isDark ? 0.55 : 0.12,
+      color: isDark ? 0xef4444 : 0xb23a2e,
+      emissive: isDark ? 0x991b1b : 0x8e2b20,
+      emissiveIntensity: isDark ? 0.72 : 0.12,
       roughness: 0.4,
       metalness: 0.5,
       transparent: true,
-      opacity: isDark ? 0.62 : 0.35,
+      opacity: isDark ? 0.72 : 0.35,
     })
     ;[1.9, 3.15, 4.4].forEach((r) => {
       const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.035, r + 0.035, 64), ringMat)
@@ -420,8 +436,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const outerFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(60, 60),
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x0b0609 : 0xeadbc4,
-        roughness: 0.95,
+        color: isDark ? 0x1e1626 : 0xeadbc4,
+        roughness: 0.92,
       })
     )
     outerFloor.rotation.x = -Math.PI / 2
@@ -434,18 +450,18 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     scene.add(toriiGroup)
 
     const lacquerMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0x3b1219 : 0xb82e24,
+      color: isDark ? 0x702030 : 0xb82e24,
       roughness: 0.38,
-      metalness: 0.22,
+      metalness: 0.2,
     })
     const trimMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0xa38fb8 : 0xd4a648,
-      roughness: 0.32,
-      metalness: 0.78,
+      color: isDark ? 0xcab6de : 0xd4a648,
+      roughness: 0.3,
+      metalness: 0.72,
     })
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0x2a242b : 0x6f6860,
-      roughness: 0.92,
+      color: isDark ? 0x4c4154 : 0x6f6860,
+      roughness: 0.9,
       metalness: 0.05,
     })
 
@@ -644,22 +660,22 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     const paleStoneMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x3b3340 : 0xcfc4b2,
-        roughness: 0.9,
+        color: isDark ? 0x685a73 : 0xcfc4b2,
+        roughness: 0.88,
         metalness: 0.04,
       })
     )
     const pathStoneMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x261f29 : 0x9e9281,
+        color: isDark ? 0x42364d : 0x9e9281,
         roughness: 0.86,
         metalness: 0.06,
       })
     )
     const mossMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x2a2429 : 0x6f8454,
-        roughness: 0.96,
+        color: isDark ? 0x46394c : 0x6f8454,
+        roughness: 0.94,
         metalness: 0.02,
       })
     )
@@ -1078,13 +1094,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     } else {
       // Yūrei: gnarled dark shrine pines, twisted dead silhouettes & low drifting mist
       const darkBarkMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x2e212e, roughness: 0.92, metalness: 0.08 })
+        new THREE.MeshStandardMaterial({ color: 0x4a374e, roughness: 0.9, metalness: 0.08 })
       )
       const pineDarkMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x221829, roughness: 0.9, metalness: 0.05 })
+        new THREE.MeshStandardMaterial({ color: 0x342442, roughness: 0.88, metalness: 0.05 })
       )
       const pineCrimsonMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x3b1a27, roughness: 0.88, metalness: 0.08 })
+        new THREE.MeshStandardMaterial({ color: 0x5c243a, roughness: 0.86, metalness: 0.08 })
       )
       const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.27, 3.25, 6))
       const limbGeo = trackGeo(new THREE.CylinderGeometry(0.035, 0.1, 1.85, 5))
@@ -1191,14 +1207,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const mistGeo = trackGeo(new THREE.PlaneGeometry(5.6, 5.6))
       const mistSpots = config.shadows
         ? [
-            { x: -5.8, z: -2.6, op: 0.26 },
-            { x: 5.8, z: -2.5, op: 0.26 },
-            { x: -4.2, z: -5.9, op: 0.22 },
-            { x: 4.3, z: -5.8, op: 0.22 },
+            { x: -5.8, z: -2.6, op: 0.34 },
+            { x: 5.8, z: -2.5, op: 0.34 },
+            { x: -4.2, z: -5.9, op: 0.28 },
+            { x: 4.3, z: -5.8, op: 0.28 },
           ]
         : [
-            { x: -5.8, z: -2.6, op: 0.24 },
-            { x: 5.8, z: -2.5, op: 0.24 },
+            { x: -5.8, z: -2.6, op: 0.32 },
+            { x: 5.8, z: -2.5, op: 0.32 },
           ]
       mistSpots.forEach((ms, i) => {
         const mMat = trackMat(
@@ -1249,6 +1265,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       roof.position.set(x, 1.62, z)
       roof.castShadow = config.shadows
       scene.add(roof)
+
+      // Subtle warm/crimson local fill so the Torii gate flanks & fence read clearly in dark mode
+      if (isDark) {
+        const lGlow = new THREE.PointLight(0xff4d4d, 4.6, 8.2, 1.5)
+        lGlow.position.set(x, 1.38, z)
+        scene.add(lGlow)
+      }
     })
 
     // ── Floating 3D Particles scaled by Graphics Preset ──
@@ -1446,15 +1469,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
       // Update screen texture (static crisp poster frame when paused, live video when playing)
       const vid = videoRef.current
-      if (vid && vid.readyState >= 2 && videoTex && vid.src) {
-        if (screenMat.map !== videoTex) {
+      if (vid && videoTex && vid.src && (vid.readyState >= 2 || videoReadyRef.current)) {
+        if (vid.readyState >= 2 && screenMat.map !== videoTex) {
           screenMat.map = videoTex
           screenMat.needsUpdate = true
           videoFrameDirtyRef.current = true
         }
-        if (!vid.paused || videoFrameDirtyRef.current) {
+        if (vid.readyState >= 2 && (!vid.paused || videoFrameDirtyRef.current)) {
           videoTex.needsUpdate = true
-          if (vid.paused) videoFrameDirtyRef.current = false
+          if (vid.paused && !vid.seeking) videoFrameDirtyRef.current = false
         }
       } else {
         placeholder.draw(elapsed)
@@ -1551,29 +1574,31 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           : "0 20px 50px rgba(84,48,26,0.18)",
       }}
     >
-      {/* Hidden/Source Video Element feeding the 3D WebGL Screen texture (and Lite fallback) */}
+      {/* Hidden/Source Video Element feeding the 3D WebGL Screen texture (kept rendered off-screen so Chromium decodes paused seeks reliably) */}
       <video
         ref={videoRef}
         src={activeVideoSrc}
         muted={videoMuted}
         playsInline
         preload="auto"
-        crossOrigin="anonymous"
-        onLoadedMetadata={(e) => {
-          if (!isIntroPlaying) seekToPoster(e.currentTarget)
-        }}
         onLoadedData={(e) => {
+          videoReadyRef.current = true
           setHasRealVideo(true)
           videoFrameDirtyRef.current = true
-          if (!isIntroPlaying && e.currentTarget.currentTime === 0) {
+          if (!isIntroPlaying && !posterSeekedRef.current) {
             seekToPoster(e.currentTarget)
           }
         }}
-        onCanPlay={() => {
+        onCanPlay={(e) => {
+          videoReadyRef.current = true
           setHasRealVideo(true)
           videoFrameDirtyRef.current = true
+          if (!isIntroPlaying && !posterSeekedRef.current) {
+            seekToPoster(e.currentTarget)
+          }
         }}
         onSeeked={() => {
+          videoReadyRef.current = true
           videoFrameDirtyRef.current = true
         }}
         onTimeUpdate={(e) => {
@@ -1587,9 +1612,20 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           seekToPoster(vid)
           focusScreenRef.current?.(false)
         }}
-        onError={() => setHasRealVideo(false)}
-        className={config.useWebGL && !webglError ? "hidden" : "absolute inset-0 w-full h-full object-cover opacity-85"}
-        style={{ display: config.useWebGL && !webglError ? "none" : hasRealVideo ? "block" : "none" }}
+        onError={() => {
+          videoReadyRef.current = false
+          setHasRealVideo(false)
+        }}
+        className={
+          config.useWebGL && !webglError
+            ? "absolute -left-[9999px] top-0 w-px h-px opacity-0 pointer-events-none"
+            : "absolute inset-0 w-full h-full object-cover opacity-85"
+        }
+        style={
+          config.useWebGL && !webglError
+            ? undefined
+            : { display: hasRealVideo ? "block" : "none" }
+        }
       />
 
       {/* Hidden file input so user can preview local MP4 on the 3D screen anytime */}
