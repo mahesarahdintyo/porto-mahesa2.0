@@ -776,7 +776,57 @@ export function ShrineCourtyard() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden flex flex-col justify-between select-none">
-      {/* Top HUD Navigation Bar */}
+      {/* Seamless Full-Viewport Courtyard Background Layers (no hard seam below header) */}
+      <div
+        className="fixed inset-0 pointer-events-none z-[1] hanakage-karesansui-ambient"
+        style={{
+          backgroundImage: `repeating-radial-gradient(circle at 50% 42%, transparent 0, transparent 24px, currentColor 24px, currentColor 26px)`,
+          maskImage: "radial-gradient(ellipse 68% 62% at 50% 42%, black 38%, transparent 82%)",
+          WebkitMaskImage: "radial-gradient(ellipse 68% 62% at 50% 42%, black 38%, transparent 82%)",
+          color: isDark ? "rgba(205,40,48,0.62)" : "rgba(178,58,46,0.48)",
+          transform: `translate3d(${px(-3)}, ${py(-2)}, 0)`,
+          transition: "transform 1.2s ease-out",
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Warm Komorebi diagonal sunbeams (Hanami) vs Blood-Moon Fog & Darkness Veil (Yūrei) */}
+      {!isDark ? (
+        <div
+          className="fixed -inset-6 pointer-events-none z-[2]"
+          style={{
+            background:
+              "linear-gradient(122deg, rgba(255, 224, 152, 0.22) 4%, transparent 26%, rgba(255, 232, 178, 0.16) 48%, transparent 68%, rgba(255, 218, 148, 0.14) 88%)",
+            transform: `translate3d(${px(-2)}, ${py(-1.5)}, 0)`,
+            transition: "transform 1s ease-out",
+          }}
+          aria-hidden="true"
+        />
+      ) : (
+        <>
+          <div
+            className="fixed -inset-8 pointer-events-none z-[2]"
+            style={{
+              background:
+                "radial-gradient(ellipse 46% 36% at 50% 38%, rgba(127, 29, 29, 0.22) 0%, transparent 66%), radial-gradient(ellipse 48% 34% at 24% 76%, rgba(88, 16, 24, 0.24) 0%, transparent 72%), radial-gradient(ellipse 48% 34% at 78% 72%, rgba(62, 18, 32, 0.20) 0%, transparent 74%)",
+              filter: "blur(20px)",
+              animation: "hanakage-mist-flow 12s ease-in-out infinite",
+            }}
+            aria-hidden="true"
+          />
+          {/* Kaidan Darkness Veil & Cursor Lantern Flashlight (full-viewport, never clipped under header) */}
+          <div
+            className="fixed inset-0 pointer-events-none z-[14] transition-opacity duration-500"
+            style={{
+              background: cursorPx
+                ? `radial-gradient(circle 380px at ${cursorPx.x}px ${cursorPx.y}px, rgba(220, 38, 38, 0.08) 0%, rgba(6, 3, 8, 0.18) 54%, rgba(3, 1, 5, 0.44) 100%)`
+                : "radial-gradient(circle 420px at 50% 42%, rgba(185, 28, 28, 0.08) 0%, rgba(6, 3, 8, 0.22) 55%, rgba(3, 1, 5, 0.46) 100%)",
+            }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+
       {/* Top HUD Navigation Bar */}
       <header className="relative z-30 px-3 sm:px-8 pt-3 sm:pt-5 pb-2 flex items-center justify-between">
         {/* Shrine Garden Crest & Profile Title */}
@@ -867,65 +917,8 @@ export function ShrineCourtyard() {
       {/* Main Interactive Courtyard Stage (Zen Garden Space) */}
       <main
         ref={mainRef}
-        className="relative flex-1 w-full overflow-hidden"
-        style={{
-          transform: `translate(${mouseOffset.x * 0.4}px, ${mouseOffset.y * 0.4}px)`,
-          transition: "transform 0.8s ease-out",
-        }}
+        className="relative z-20 flex-1 w-full"
       >
-        {/* Background Zen Garden concentric gravel sand pattern (枯山水 - Karesansui)
-            Centered directly behind the Torii Gate focal point */}
-        <div
-          className="absolute inset-4 sm:inset-8 rounded-3xl pointer-events-none border border-current/10 hanakage-karesansui-ambient"
-          style={{
-            backgroundImage: `repeating-radial-gradient(circle at 50% 36%, transparent 0, transparent 24px, currentColor 24px, currentColor 26px)`,
-            maskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
-            WebkitMaskImage: "radial-gradient(ellipse 68% 60% at 50% 38%, black 42%, transparent 82%)",
-            color: isDark ? "rgba(205,40,48,0.62)" : "rgba(178,58,46,0.5)",
-            // Deepest background layer — moves slightly opposite to mouse (counter-parallax)
-            transform: `translate(${px(-3)}, ${py(-2)})`,
-            transition: "transform 1.2s ease-out",
-          }}
-          aria-hidden="true"
-        />
-
-        {/* Warm Komorebi diagonal sunbeams (Hanami) vs Blood-Moon Fog & Darkness Veil (Yūrei) */}
-        {!isDark ? (
-          <div
-            className="absolute inset-0 pointer-events-none z-[2]"
-            style={{
-              background:
-                "linear-gradient(122deg, rgba(255, 224, 152, 0.22) 4%, transparent 26%, rgba(255, 232, 178, 0.16) 48%, transparent 68%, rgba(255, 218, 148, 0.14) 88%)",
-              transform: `translate(${px(-2)}, ${py(-1.5)})`,
-              transition: "transform 1s ease-out",
-            }}
-            aria-hidden="true"
-          />
-        ) : (
-          <>
-            <div
-              className="absolute -inset-8 pointer-events-none z-[2]"
-              style={{
-                background:
-                  "radial-gradient(ellipse 46% 36% at 50% 34%, rgba(127, 29, 29, 0.22) 0%, transparent 66%), radial-gradient(ellipse 48% 34% at 24% 76%, rgba(88, 16, 24, 0.24) 0%, transparent 72%), radial-gradient(ellipse 48% 34% at 78% 72%, rgba(62, 18, 32, 0.20) 0%, transparent 74%)",
-                filter: "blur(20px)",
-                animation: "hanakage-mist-flow 12s ease-in-out infinite",
-              }}
-              aria-hidden="true"
-            />
-            {/* Kaidan Darkness Veil & Cursor Lantern Flashlight (kept beneath artifacts so shrines stay legible) */}
-            <div
-              className="fixed inset-0 pointer-events-none z-[14] transition-opacity duration-500"
-              style={{
-                background: cursorPx
-                  ? `radial-gradient(circle 380px at ${cursorPx.x}px ${cursorPx.y}px, rgba(220, 38, 38, 0.08) 0%, rgba(6, 3, 8, 0.18) 54%, rgba(3, 1, 5, 0.44) 100%)`
-                  : "radial-gradient(circle 420px at 50% 38%, rgba(185, 28, 28, 0.08) 0%, rgba(6, 3, 8, 0.22) 55%, rgba(3, 1, 5, 0.46) 100%)",
-              }}
-              aria-hidden="true"
-            />
-          </>
-        )}
-
         {/* CelestialConstellation: Japanese mystical star map (Seishuku 星宿) dynamically tracking all artifacts */}
         <CelestialConstellation
           hoveredShrine={hoveredShrine}

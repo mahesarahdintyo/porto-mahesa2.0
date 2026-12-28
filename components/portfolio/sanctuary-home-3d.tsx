@@ -30,6 +30,12 @@ export const HOME_VIDEO_SOURCES = {
   yurei: process.env.NEXT_PUBLIC_HOME_VIDEO_YUREI || "/videos/yurei.mp4",
 }
 
+// Instant static JPEG poster frames (avoids 53-frame GOP seek lag in Yūrei MP4!)
+export const HOME_VIDEO_POSTERS = {
+  hanami: "/videos/poster-hanami.jpg",
+  yurei: "/videos/poster-yurei.jpg",
+}
+
 // Resting poster timestamp so the static idle frame shows eyes open clearly
 const POSTER_TIMES: Record<"hanami" | "yurei", number> = {
   hanami: 0.15,
@@ -196,6 +202,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const posterSeekedRef = useRef(false)
   const videoReadyRef = useRef(false)
   const posterSettledRef = useRef(false)
+  const isIntroPlayingRef = useRef(false)
 
   const [codexOpen, setCodexOpen] = useState(false)
   const [videoMuted, setVideoMuted] = useState(true)
@@ -210,7 +217,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const playIntroRef = useRef<() => void>(() => {})
 
   const activeVideoSrc = customVideoUrl || (isDark ? HOME_VIDEO_SOURCES.yurei : HOME_VIDEO_SOURCES.hanami)
+  const activePosterSrc = customVideoUrl ? null : HOME_VIDEO_POSTERS[isDark ? "yurei" : "hanami"]
   const posterTime = customVideoUrl ? 0.1 : POSTER_TIMES[isDark ? "yurei" : "hanami"]
+  const canShowIntroControls = Boolean(activePosterSrc) || hasRealVideo
+  isIntroPlayingRef.current = isIntroPlaying
 
   // Cleanup local preview blob URL
   useEffect(() => {
@@ -219,9 +229,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
   }, [customVideoUrl])
 
-  // Reset to a calm static poster frame when switching themes or video source (no endless silent loop)
+  // Reset to the instant static JPEG poster when switching themes or video source
   useEffect(() => {
-    setHasRealVideo(false)
+    setHasRealVideo(Boolean(activePosterSrc))
     setIsIntroPlaying(false)
     setIntroPlayedOnce(false)
     setVideoTime(0)
@@ -237,30 +247,30 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       vid.pause()
       vid.loop = false
       vid.muted = true
-      // If Chromium already has this exact source buffered from cache, promote it immediately
       const matchesSrc = customVideoUrl
         ? vid.currentSrc === customVideoUrl
         : vid.currentSrc.endsWith(activeVideoSrc)
       if (matchesSrc && vid.readyState >= 2) {
         videoReadyRef.current = true
         setHasRealVideo(true)
-        seekToPoster(vid)
+        if (!activePosterSrc) seekToPoster(vid)
       }
-      // Safety net so the veil always dissolves cleanly if a browser skips onSeeked
-      fallbackTimer = setTimeout(() => {
-        if (vid.readyState >= 2) {
-          videoReadyRef.current = true
-          posterSettledRef.current = true
-          videoFrameDirtyRef.current = true
-          setHasRealVideo(true)
-        }
-      }, 950)
+      if (!activePosterSrc) {
+        fallbackTimer = setTimeout(() => {
+          if (vid.readyState >= 2) {
+            videoReadyRef.current = true
+            posterSettledRef.current = true
+            videoFrameDirtyRef.current = true
+            setHasRealVideo(true)
+          }
+        }, 950)
+      }
     }
     return () => {
       if (fallbackTimer) clearTimeout(fallbackTimer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeVideoSrc])
+  }, [activeVideoSrc, activePosterSrc])
 
   const seekToPoster = (vid: HTMLVideoElement) => {
     const safeTime = Number.isFinite(vid.duration) && vid.duration > 0
@@ -286,8 +296,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const vid = videoRef.current
     if (!vid) return
     if (isIntroPlaying) {
-      // Stop intro, pull camera back & rest cleanly on the static poster frame
-      seekToPoster(vid)
+      // Stop intro, pull camera back & return instantly to the crisp static poster
+      vid.pause()
+      vid.loop = false
+      vid.muted = true
+      if (!activePosterSrc) seekToPoster(vid)
       setVideoMuted(true)
       setIsIntroPlaying(false)
       setVideoTime(0)
@@ -580,6 +593,21 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const placeholder = createPlaceholderScreenCanvas(isDark)
     const placeholderTex = new THREE.CanvasTexture(placeholder.canvas)
     placeholderTex.colorSpace = THREE.SRGBColorSpace
+
+    // Instant JPEG poster texture (loads in <10ms on both Hanami & Yūrei without waiting for GOP seeks)
+    let posterTex: THREE.Texture | null = null
+    let posterImgLoaded = false
+    if (activePosterSrc) {
+      const loader = new THREE.TextureLoader()
+      posterTex = loader.load(activePosterSrc, (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace
+        tex.minFilter = THREE.LinearFilter
+        tex.magFilter = THREE.LinearFilter
+        tex.needsUpdate = true
+        posterImgLoaded = true
+        posterSettledRef.current = true
+      })
+    }
 
     let videoTex: THREE.VideoTexture | null = null
     if (videoRef.current) {
@@ -1377,7 +1405,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       // Check Torii Video Screen click (play/stop voice intro)
       if (raycaster.intersectObject(screenPlane, false).length > 0) {
         const vid = videoRef.current
-        if (vid && vid.readyState >= 2) {
+        if (vid && (vid.readyState >= 1 || activePosterSrc)) {
           playIntroRef.current()
           return
         }
@@ -1417,7 +1445,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         raycaster.intersectObject(orbCage, false).length > 0
       const hitScreen =
         videoRef.current !== null &&
-        videoRef.current.readyState >= 2 &&
+        (videoRef.current.readyState >= 1 || Boolean(activePosterSrc)) &&
         raycaster.intersectObject(screenPlane, false).length > 0
       renderer.domElement.style.cursor = hitBell || hitOrb || hitScreen ? "pointer" : "grab"
     }
@@ -1499,11 +1527,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       bellAngle += bellVel
       bellPivot.rotation.x = bellAngle
 
-      // Update screen texture with silky cross-fade veil dissolve (zero hard snap or closed-eye flash)
+      // Update screen texture: instant JPEG poster while idle -> live VideoTexture when playing!
       const dt = Math.min(0.05, Math.max(0.001, elapsed - lastElapsed))
       lastElapsed = elapsed
       const vid = videoRef.current
-      if (vid && videoTex && vid.src && vid.readyState >= 2) {
+      const showLiveVideo =
+        Boolean(vid && videoTex && vid.src && vid.readyState >= 2) &&
+        (isIntroPlayingRef.current || !posterImgLoaded)
+
+      if (showLiveVideo && vid && videoTex) {
         if (screenMat.map !== videoTex) {
           screenMat.color.setHex(0xffffff)
           screenMat.map = videoTex
@@ -1514,12 +1546,19 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           videoTex.needsUpdate = true
           if (vid.paused && !vid.seeking) videoFrameDirtyRef.current = false
         }
+      } else if (posterImgLoaded && posterTex) {
+        if (screenMat.map !== posterTex) {
+          screenMat.color.setHex(0xffffff)
+          screenMat.map = posterTex
+          screenMat.needsUpdate = true
+        }
       }
 
-      const targetReveal = posterSettledRef.current && videoReadyRef.current ? 1 : 0
-      const revealStep = Math.min(0.09, dt * 1.95)
+      const targetReveal =
+        posterImgLoaded || (posterSettledRef.current && videoReadyRef.current) ? 1 : 0
+      const revealStep = Math.min(0.11, dt * 2.6)
       if (Math.abs(targetReveal - videoReveal) > 0.002) {
-        videoReveal += (targetReveal - videoReveal) * Math.max(revealStep, 0.045)
+        videoReveal += (targetReveal - videoReveal) * Math.max(revealStep, 0.055)
         if (Math.abs(targetReveal - videoReveal) <= 0.004) videoReveal = targetReveal
       }
       // Smooth cubic ease-out dissolve for the veil over the anime portrait
@@ -1589,13 +1628,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       pMat.dispose()
       plaqueTex.dispose()
       placeholderTex.dispose()
+      posterTex?.dispose()
       veilMat.dispose()
       screenMat.dispose()
       videoTex?.dispose()
       disposables.forEach((d) => d.dispose())
       renderer.dispose()
     }
-  }, [isDark, config.useWebGL, config.dpr, config.shadows, config.antialias, config.particleCount, config.enableFog])
+  }, [isDark, activePosterSrc, config.useWebGL, config.dpr, config.shadows, config.antialias, config.particleCount, config.enableFog])
 
   const handleLoadLocalVideo = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -1621,18 +1661,19 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           : "0 20px 50px rgba(84,48,26,0.18)",
       }}
     >
-      {/* Hidden/Source Video Element feeding the 3D WebGL Screen texture (kept rendered off-screen so Chromium decodes paused seeks reliably) */}
+      {/* Hidden/Source Video Element feeding the 3D WebGL Screen texture (preload metadata for fast open; instant JPG handles idle poster) */}
       <video
         ref={videoRef}
         src={activeVideoSrc}
+        poster={activePosterSrc || undefined}
         muted={videoMuted}
         playsInline
-        preload="auto"
+        preload="metadata"
         onLoadedData={(e) => {
           videoReadyRef.current = true
           setHasRealVideo(true)
           videoFrameDirtyRef.current = true
-          if (!isIntroPlaying && !posterSeekedRef.current) {
+          if (!activePosterSrc && !isIntroPlaying && !posterSeekedRef.current) {
             seekToPoster(e.currentTarget)
           }
         }}
@@ -1640,7 +1681,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           videoReadyRef.current = true
           setHasRealVideo(true)
           videoFrameDirtyRef.current = true
-          if (!isIntroPlaying && !posterSeekedRef.current) {
+          if (!activePosterSrc && !isIntroPlaying && !posterSeekedRef.current) {
             seekToPoster(e.currentTarget)
           }
         }}
@@ -1654,15 +1695,16 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         }}
         onEnded={(e) => {
           const vid = e.currentTarget
+          vid.pause()
           setIsIntroPlaying(false)
           setVideoTime(0)
           setVideoMuted(true)
-          seekToPoster(vid)
+          if (!activePosterSrc) seekToPoster(vid)
           focusScreenRef.current?.(false)
         }}
         onError={() => {
           videoReadyRef.current = false
-          setHasRealVideo(false)
+          if (!activePosterSrc) setHasRealVideo(false)
         }}
         className={
           config.useWebGL && !webglError
@@ -1798,7 +1840,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           <span className="hidden sm:inline">{customVideoUrl ? "Change Video" : "Preview Video"}</span>
         </button>
 
-        {hasRealVideo && (
+        {canShowIntroControls && (
           <button
             type="button"
             onClick={handlePlayIntro}
@@ -1944,7 +1986,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       )}
 
       {/* ── Idle Cutscene CTA (shows cleanly above hint bar until intro plays) ── */}
-      {hasRealVideo && !isIntroPlaying && (
+      {canShowIntroControls && !isIntroPlaying && (
         <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20">
           <button
             type="button"

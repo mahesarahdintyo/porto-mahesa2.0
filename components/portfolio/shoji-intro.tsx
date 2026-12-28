@@ -29,26 +29,26 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
     setSlashed(true)
     playZenSound("slash", isDark)
 
-    // Impact flash & screen shake
+    // Crisp impact flash & brief shake
     setImpactFlash(true)
-    setTimeout(() => setImpactFlash(false), 200)
+    setTimeout(() => setImpactFlash(false), 160)
 
     setTimeout(() => {
       setShaking(true)
-      setTimeout(() => setShaking(false), 450)
-    }, 60)
+      setTimeout(() => setShaking(false), 220)
+    }, 30)
 
-    // Doors slide apart revealing the courtyard
+    // Doors glide apart quickly revealing the live courtyard behind
     setTimeout(() => {
       setOpened(true)
       playZenSound("shoji", isDark)
-    }, 500)
+    }, 240)
 
-    // Cleanup
+    // Cleanup right as the sliding doors finish clearing the viewport
     setTimeout(() => {
       setVisible(false)
       onComplete?.()
-    }, 1650)
+    }, 960)
   }
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -124,7 +124,7 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
       className="fixed inset-0 z-50 overflow-hidden select-none cursor-default"
       style={{
         pointerEvents: opened ? "none" : "auto",
-        background: isDark ? "#08070a" : "#1a120f",
+        background: "transparent",
         perspective: "1200px",
       }}
       onPointerDown={handlePointerDown}
@@ -147,9 +147,10 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
     >
       {/* ── Background Ambiance: Distant Rain (Dark) vs Soft Sun Warmth (Light) ── */}
       <div
-        className="absolute inset-0 pointer-events-none z-10 overflow-hidden opacity-45 transition-transform duration-700 ease-out"
+        className="absolute inset-0 pointer-events-none z-10 overflow-hidden transition-opacity duration-300 ease-out"
         style={{
-          transform: `translate(${mousePos.x * 6}px, ${mousePos.y * 4}px)`,
+          opacity: opened ? 0 : 0.45,
+          transform: `translate3d(${mousePos.x * 6}px, ${mousePos.y * 4}px, 0)`,
         }}
       >
         {isDark ? (
@@ -187,11 +188,15 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
 
       {/* ── LEFT SHOJI DOOR ── */}
       <div
-        className={`absolute top-0 left-0 bottom-0 w-1/2 border-r z-20 overflow-hidden transition-transform duration-700 ease-in-out ${
+        className={`absolute top-0 left-0 bottom-0 w-1/2 border-r z-20 overflow-hidden ${
           shaking ? "hanakage-shoji-shake" : ""
         }`}
         style={{
-          transform: opened ? "translateX(-100%)" : "translateX(0)",
+          transform: opened ? "translate3d(-102%, 0, 0)" : "translate3d(0, 0, 0)",
+          transition: "transform 680ms cubic-bezier(0.22, 1, 0.36, 1)",
+          willChange: "transform",
+          backfaceVisibility: "hidden",
+          contain: "layout paint",
           background: modeData.doorBg,
           borderColor: modeData.doorBorder,
           boxShadow: opened
@@ -275,28 +280,34 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
           />
         </div>
 
-        {/* LEFT HALF OF 3D GATE ARTIFACT (Active only when doors slide apart) */}
-        {opened && (
-          <div
-            className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-[240px] h-[240px] sm:w-[310px] sm:h-[310px] md:w-[360px] md:h-[360px] pointer-events-none"
-            style={{ clipPath: "inset(0 50% 0 0)" }}
-          >
-            {isDark ? (
-              <ShiroOniGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
-            ) : (
-              <SakuraGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
-            )}
-          </div>
-        )}
+        {/* LEFT HALF OF 3D GATE ARTIFACT (Pre-mounted so door split has zero stutter) */}
+        <div
+          className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-[240px] h-[240px] sm:w-[310px] sm:h-[310px] md:w-[360px] md:h-[360px] pointer-events-none"
+          style={{
+            clipPath: "inset(0 50% 0 0)",
+            opacity: opened ? 1 : 0,
+            transition: "opacity 120ms ease",
+          }}
+        >
+          {isDark ? (
+            <ShiroOniGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
+          ) : (
+            <SakuraGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
+          )}
+        </div>
       </div>
 
       {/* ── RIGHT SHOJI DOOR ── */}
       <div
-        className={`absolute top-0 right-0 bottom-0 w-1/2 border-l z-20 overflow-hidden transition-transform duration-700 ease-in-out ${
+        className={`absolute top-0 right-0 bottom-0 w-1/2 border-l z-20 overflow-hidden ${
           shaking ? "hanakage-shoji-shake" : ""
         }`}
         style={{
-          transform: opened ? "translateX(100%)" : "translateX(0)",
+          transform: opened ? "translate3d(102%, 0, 0)" : "translate3d(0, 0, 0)",
+          transition: "transform 680ms cubic-bezier(0.22, 1, 0.36, 1)",
+          willChange: "transform",
+          backfaceVisibility: "hidden",
+          contain: "layout paint",
           background: modeData.doorBgRight,
           borderColor: modeData.doorBorder,
           boxShadow: opened
@@ -380,19 +391,21 @@ export function ShojiIntro({ onComplete }: ShojiIntroProps) {
           />
         </div>
 
-        {/* RIGHT HALF OF 3D GATE ARTIFACT (Active only when doors slide apart) */}
-        {opened && (
-          <div
-            className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1/2 w-[240px] h-[240px] sm:w-[310px] sm:h-[310px] md:w-[360px] md:h-[360px] pointer-events-none"
-            style={{ clipPath: "inset(0 0 0 50%)" }}
-          >
-            {isDark ? (
-              <ShiroOniGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
-            ) : (
-              <SakuraGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
-            )}
-          </div>
-        )}
+        {/* RIGHT HALF OF 3D GATE ARTIFACT (Pre-mounted so door split has zero stutter) */}
+        <div
+          className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1/2 w-[240px] h-[240px] sm:w-[310px] sm:h-[310px] md:w-[360px] md:h-[360px] pointer-events-none"
+          style={{
+            clipPath: "inset(0 0 0 50%)",
+            opacity: opened ? 1 : 0,
+            transition: "opacity 120ms ease",
+          }}
+        >
+          {isDark ? (
+            <ShiroOniGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
+          ) : (
+            <SakuraGateArtifact isHovered={false} mousePos={{ x: 0, y: 0 }} />
+          )}
+        </div>
       </div>
 
       {/* ── UNIFIED INTERACTIVE 3D SACRED GATE ARTIFACT (Centered & Continuous while doors are closed) ── */}
