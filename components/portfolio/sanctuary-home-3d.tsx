@@ -297,13 +297,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 80)
 
-    // Camera spherical orbit state
+    // Camera spherical orbit state (centered straight-on for symmetrical Torii framing)
     const camTarget = new THREE.Vector3(0, 1.85, 0)
-    const spherical = { theta: 0.18, phi: 1.32, radius: 9.2 }
-    const sphericalTarget = { theta: 0.18, phi: 1.32, radius: 9.2 }
+    const spherical = { theta: 0, phi: 1.32, radius: 9.2 }
+    const sphericalTarget = { theta: 0, phi: 1.32, radius: 9.2 }
 
     resetCamRef.current = () => {
-      sphericalTarget.theta = 0.18
+      sphericalTarget.theta = 0
       sphericalTarget.phi = 1.32
       sphericalTarget.radius = 9.2
     }
@@ -403,64 +403,97 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       metalness: 0.05,
     })
 
-    // Pillars & Stone Bases (Nemaki)
+    // Pillars & Stone Bases (Nemaki) — strictly vertical & coaxial so left/right sit dead-center
     ;[-2.2, 2.2].forEach((x) => {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.72), stoneMat)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.42, 0.74), stoneMat)
       base.position.set(x, 0.21, 0)
       base.castShadow = config.shadows
       base.receiveShadow = true
       toriiGroup.add(base)
 
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.32, 0.14, 20), trimMat)
-      collar.position.set(x, 0.48, 0)
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.335, 0.14, 24), trimMat)
+      collar.position.set(x, 0.49, 0)
+      collar.castShadow = config.shadows
+      collar.receiveShadow = true
       toriiGroup.add(collar)
 
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 4.15, 24), lacquerMat)
-      pillar.position.set(x, 2.55, 0)
-      pillar.rotation.z = x > 0 ? 0.045 : -0.045
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.265, 3.92, 24), lacquerMat)
+      pillar.position.set(x, 2.48, 0)
       pillar.castShadow = config.shadows
       pillar.receiveShadow = true
       toriiGroup.add(pillar)
     })
 
-    // Nuki (horizontal tie beam)
+    // Nuki (horizontal tie beam: y 3.51 → 3.79, z -0.11 → +0.11)
     const nuki = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.28, 0.22), lacquerMat)
     nuki.position.set(0, 3.65, 0)
     nuki.castShadow = config.shadows
     toriiGroup.add(nuki)
 
-    // Shimaki & Kasagi top beams with upturned ends
+    // Shimaki & Kasagi top beams with upturned ends (flush, no overlap Z-fighting)
+    // Shimaki: y 4.29 → 4.55, z -0.21 → +0.21
     const shimaki = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.26, 0.42), lacquerMat)
     shimaki.position.set(0, 4.42, 0)
     shimaki.castShadow = config.shadows
     toriiGroup.add(shimaki)
 
+    // Kasagi: y 4.55 → 4.77, z -0.28 → +0.28
     const kasagi = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 0.56), trimMat)
-    kasagi.position.set(0, 4.64, 0)
+    kasagi.position.set(0, 4.66, 0)
     kasagi.castShadow = config.shadows
     toriiGroup.add(kasagi)
 
     ;[-3.68, 3.68].forEach((x) => {
       const tip = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.24, 0.58), trimMat)
-      tip.position.set(x, 4.76, 0)
+      tip.position.set(x, 4.78, 0)
       tip.rotation.z = x > 0 ? 0.24 : -0.24
       toriiGroup.add(tip)
     })
 
-    // Gakuzuka center plaque
-    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.88, 0.14), stoneMat)
-    plaque.position.set(0, 4.02, 0.14)
-    toriiGroup.add(plaque)
-    const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.98, 0.08), trimMat)
-    plaqueFrame.position.set(0, 4.02, 0.11)
+    // Gakuzuka structural strut seated cleanly inside the Nuki–Shimaki gap (y 3.79 → 4.29)
+    const gakuzuka = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.5, 0.18), stoneMat)
+    gakuzuka.position.set(0, 4.04, 0)
+    toriiGroup.add(gakuzuka)
+
+    // Framed Hen-gaku center plaque mounted cleanly in FRONT of Shimaki (z > 0.21) to prevent clipping/z-fighting
+    const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 0.06), trimMat)
+    plaqueFrame.position.set(0, 4.04, 0.25)
     toriiGroup.add(plaqueFrame)
+
+    const plaqueCanvas = document.createElement("canvas")
+    plaqueCanvas.width = 256
+    plaqueCanvas.height = 256
+    const pCtx = plaqueCanvas.getContext("2d")!
+    pCtx.fillStyle = isDark ? "#1d1421" : "#3a312c"
+    pCtx.fillRect(0, 0, 256, 256)
+    pCtx.strokeStyle = isDark ? "#a38fb8" : "#d4a648"
+    pCtx.lineWidth = 10
+    pCtx.strokeRect(14, 14, 228, 228)
+    pCtx.fillStyle = isDark ? "#f3e8ff" : "#f6dca2"
+    pCtx.font = "bold 124px serif"
+    pCtx.textAlign = "center"
+    pCtx.textBaseline = "middle"
+    pCtx.fillText("始", 128, 134)
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas)
+    plaqueTex.colorSpace = THREE.SRGBColorSpace
+
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.03), stoneMat)
+    plaque.position.set(0, 4.04, 0.295)
+    toriiGroup.add(plaque)
+
+    const plaqueFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.5),
+      new THREE.MeshBasicMaterial({ map: plaqueTex, toneMapped: false })
+    )
+    plaqueFace.position.set(0, 4.04, 0.312)
+    toriiGroup.add(plaqueFace)
 
     // ── Cinematic Video Screen Altar inside the Torii Arch ──
     const screenFrame = new THREE.Group()
     screenFrame.position.set(0, 2.05, -2.1)
     scene.add(screenFrame)
 
-    const frameBorder = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.28, 0.12), trimMat)
+    const frameBorder = new THREE.Mesh(new THREE.BoxGeometry(3.76, 2.24, 0.12), trimMat)
     frameBorder.castShadow = config.shadows
     screenFrame.add(frameBorder)
 
@@ -480,7 +513,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       map: placeholderTex,
       toneMapped: false,
     })
-    const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.62, 2.04), screenMat)
+    const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.56, 2.0), screenMat)
     screenPlane.position.z = 0.07
     screenFrame.add(screenPlane)
 
@@ -827,6 +860,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       window.removeEventListener("resize", onResize)
       pGeo.dispose()
       pMat.dispose()
+      plaqueTex.dispose()
       placeholderTex.dispose()
       videoTex?.dispose()
       renderer.dispose()
