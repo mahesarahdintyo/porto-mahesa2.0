@@ -484,17 +484,25 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     screenPlane.position.z = 0.07
     screenFrame.add(screenPlane)
 
-    // ── Interactive Object 1: Hanging Suzu Bell (Click to ring & swing!) ──
+    // ── Interactive Object 1: Hanging Suzu Bell on right outer Nuki overhang (clear of video screen) ──
     const bellPivot = new THREE.Group()
-    bellPivot.position.set(0, 3.52, 0.35 - 1.6)
+    bellPivot.position.set(2.92, 3.52, -1.6)
     scene.add(bellPivot)
 
-    const bellCord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 10), trimMat)
-    bellCord.position.y = -0.32
+    const bellRingMount = new THREE.Mesh(
+      new THREE.TorusGeometry(0.06, 0.018, 10, 20),
+      trimMat
+    )
+    bellRingMount.position.y = -0.02
+    bellRingMount.rotation.y = Math.PI / 2
+    bellPivot.add(bellRingMount)
+
+    const bellCord = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.54, 10), trimMat)
+    bellCord.position.y = -0.29
     bellPivot.add(bellCord)
 
     const bellMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.26, 24, 20),
+      new THREE.SphereGeometry(0.24, 24, 20),
       new THREE.MeshStandardMaterial({
         color: isDark ? 0xd9c2ff : 0xeab308,
         emissive: isDark ? 0x7f1d1d : 0x854d0e,
@@ -503,7 +511,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         roughness: 0.2,
       })
     )
-    bellMesh.position.y = -0.78
+    bellMesh.position.y = -0.68
     bellMesh.castShadow = config.shadows
     bellPivot.add(bellMesh)
 
@@ -758,11 +766,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const baseInt = isDark ? 9.5 : 6.0
       orbLight.intensity += (baseInt - orbLight.intensity) * 0.06
 
-      // Bell pendulum physics
+      // Bell pendulum physics (swings front-to-back so it never clips the Torii pillar or screen)
       bellVel += -0.055 * bellAngle
       bellVel *= 0.96
       bellAngle += bellVel
-      bellPivot.rotation.z = bellAngle
+      bellPivot.rotation.x = bellAngle
 
       // Update screen texture (switch automatically to real VideoTexture once ready!)
       const vid = videoRef.current
