@@ -907,6 +907,323 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       }
     })
 
+    // ── Step 2: Stylized Flanking Trees & Bamboo / Dark Pine Silhouettes ──
+    const swayingFoliage: Array<{
+      obj: THREE.Object3D
+      baseRotZ: number
+      baseRotX: number
+      phase: number
+      amp: number
+      speed: number
+    }> = []
+    const driftingMist: Array<{
+      obj: THREE.Mesh
+      baseX: number
+      baseZ: number
+      baseOpacity: number
+      phase: number
+    }> = []
+
+    const treePositions: Array<{ x: number; z: number; scale: number; rotY: number; lean: number }> = [
+      { x: -5.85, z: -2.55, scale: 1.12, rotY: 0.35, lean: 0.08 },
+      { x: 5.85, z: -2.4, scale: 1.08, rotY: -2.6, lean: -0.07 },
+      { x: -4.45, z: -6.15, scale: 0.96, rotY: 1.1, lean: 0.05 },
+      { x: 4.55, z: -6.05, scale: 0.92, rotY: -0.8, lean: -0.05 },
+    ]
+
+    if (!isDark) {
+      // Hanami: low-poly Sakura blossom trees + swaying bamboo groves
+      const barkMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x5c4338, roughness: 0.94, metalness: 0.02 })
+      )
+      const blossomLightMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xfde2e8, roughness: 0.85, metalness: 0.0 })
+      )
+      const blossomMidMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xf5a9bc, roughness: 0.86, metalness: 0.0 })
+      )
+      const blossomDeepMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xe67e9d, roughness: 0.88, metalness: 0.0 })
+      )
+      const bambooMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x5d8752, roughness: 0.72, metalness: 0.04 })
+      )
+      const bambooNodeMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x3f5e37, roughness: 0.82, metalness: 0.02 })
+      )
+      const bambooLeafMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x739c5f, roughness: 0.84, metalness: 0.0 })
+      )
+
+      const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.28, 3.0, 7))
+      const branchGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.12, 1.65, 6))
+      const puffGeo = trackGeo(new THREE.IcosahedronGeometry(0.88, 1))
+      const canopyLayouts: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; mat: THREE.Material }> = [
+        { x: 0.0, y: 3.45, z: 0.0, sx: 1.38, sy: 0.78, sz: 1.28, mat: blossomMidMat },
+        { x: -0.95, y: 3.15, z: 0.35, sx: 0.96, sy: 0.62, sz: 0.92, mat: blossomLightMat },
+        { x: 0.98, y: 3.2, z: -0.25, sx: 0.92, sy: 0.6, sz: 0.88, mat: blossomDeepMat },
+        { x: 0.22, y: 4.02, z: 0.15, sx: 0.95, sy: 0.56, sz: 0.88, mat: blossomLightMat },
+        { x: -0.35, y: 2.9, z: -0.78, sx: 0.82, sy: 0.54, sz: 0.82, mat: blossomDeepMat },
+      ]
+
+      treePositions.forEach((tp, idx) => {
+        const tree = new THREE.Group()
+        tree.position.set(tp.x, -0.45, tp.z)
+        tree.rotation.y = tp.rotY
+        tree.scale.setScalar(tp.scale)
+
+        const trunk = new THREE.Mesh(trunkGeo, barkMat)
+        trunk.position.y = 1.48
+        trunk.rotation.z = tp.lean
+        trunk.castShadow = config.shadows
+        trunk.receiveShadow = true
+        tree.add(trunk)
+
+        const branchA = new THREE.Mesh(branchGeo, barkMat)
+        branchA.position.set(-0.56, 2.55, 0.22)
+        branchA.rotation.set(0.18, 0.2, 0.68)
+        branchA.castShadow = config.shadows
+        tree.add(branchA)
+
+        const branchB = new THREE.Mesh(branchGeo, barkMat)
+        branchB.position.set(0.58, 2.6, -0.18)
+        branchB.rotation.set(-0.15, -0.2, -0.64)
+        branchB.castShadow = config.shadows
+        tree.add(branchB)
+
+        const crown = new THREE.Group()
+        canopyLayouts.forEach((cl) => {
+          const puff = new THREE.Mesh(puffGeo, cl.mat)
+          puff.position.set(cl.x, cl.y, cl.z)
+          puff.scale.set(cl.sx, cl.sy, cl.sz)
+          puff.castShadow = config.shadows
+          puff.receiveShadow = true
+          crown.add(puff)
+        })
+        tree.add(crown)
+        scene.add(tree)
+
+        swayingFoliage.push({
+          obj: crown,
+          baseRotZ: 0,
+          baseRotX: 0,
+          phase: idx * 1.4,
+          amp: 0.028,
+          speed: 1.05,
+        })
+      })
+
+      // Flanking Bamboo groves (scaled down slightly on Medium preset without shadows)
+      const stalksPerCluster = config.shadows ? 7 : 5
+      const bambooGroves = [
+        { x: -7.15, z: -1.45 },
+        { x: 7.2, z: -1.35 },
+        { x: -6.9, z: -4.55 },
+        { x: 6.95, z: -4.45 },
+      ]
+      const stalkGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.072, 1, 6))
+      const nodeGeo = trackGeo(new THREE.CylinderGeometry(0.078, 0.078, 0.05, 6))
+      const leafGeo = trackGeo(new THREE.ConeGeometry(0.32, 0.92, 5))
+
+      bambooGroves.forEach((grove, gIdx) => {
+        const groveGroup = new THREE.Group()
+        groveGroup.position.set(grove.x, -0.45, grove.z)
+
+        for (let i = 0; i < stalksPerCluster; i++) {
+          const ang = (i / stalksPerCluster) * Math.PI * 2 + gIdx * 0.5
+          const dist = 0.25 + (i % 3) * 0.28
+          const h = 2.9 + ((i * 7 + gIdx * 3) % 5) * 0.42
+          const stalkWrap = new THREE.Group()
+          stalkWrap.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist)
+
+          const stalk = new THREE.Mesh(stalkGeo, bambooMat)
+          stalk.scale.set(1, h, 1)
+          stalk.position.y = h * 0.5
+          stalk.castShadow = config.shadows
+          stalkWrap.add(stalk)
+
+          const nodeCount = 3
+          for (let n = 1; n <= nodeCount; n++) {
+            const node = new THREE.Mesh(nodeGeo, bambooNodeMat)
+            node.position.y = (h / (nodeCount + 1)) * n
+            stalkWrap.add(node)
+          }
+
+          const leafTop = new THREE.Mesh(leafGeo, bambooLeafMat)
+          leafTop.position.set(0.08, h - 0.12, 0)
+          leafTop.scale.set(1.0, 0.72, 0.48)
+          leafTop.rotation.set(0.18, ang, -0.45)
+          stalkWrap.add(leafTop)
+
+          if (config.shadows) {
+            const leafSide = new THREE.Mesh(leafGeo, bambooLeafMat)
+            leafSide.position.set(-0.14, h * 0.74, 0.08)
+            leafSide.scale.set(0.85, 0.62, 0.42)
+            leafSide.rotation.set(-0.12, ang + 1.2, 0.55)
+            stalkWrap.add(leafSide)
+          }
+
+          groveGroup.add(stalkWrap)
+          swayingFoliage.push({
+            obj: stalkWrap,
+            baseRotZ: (Math.sin(i * 2.1 + gIdx) * 0.045),
+            baseRotX: (Math.cos(i * 1.7 + gIdx) * 0.03),
+            phase: gIdx * 1.1 + i * 0.85,
+            amp: 0.035,
+            speed: 1.3,
+          })
+        }
+        scene.add(groveGroup)
+      })
+    } else {
+      // Yūrei: gnarled dark shrine pines, twisted dead silhouettes & low drifting mist
+      const darkBarkMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x2e212e, roughness: 0.92, metalness: 0.08 })
+      )
+      const pineDarkMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x221829, roughness: 0.9, metalness: 0.05 })
+      )
+      const pineCrimsonMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x3b1a27, roughness: 0.88, metalness: 0.08 })
+      )
+      const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.27, 3.25, 6))
+      const limbGeo = trackGeo(new THREE.CylinderGeometry(0.035, 0.1, 1.85, 5))
+      const tierGeo = trackGeo(new THREE.ConeGeometry(1.15, 1.05, 6))
+
+      treePositions.forEach((tp, idx) => {
+        const tree = new THREE.Group()
+        tree.position.set(tp.x, -0.45, tp.z)
+        tree.rotation.y = tp.rotY
+        tree.scale.setScalar(tp.scale)
+
+        const trunk = new THREE.Mesh(trunkGeo, darkBarkMat)
+        trunk.position.y = 1.6
+        trunk.rotation.z = tp.lean * 1.4
+        trunk.castShadow = config.shadows
+        trunk.receiveShadow = true
+        tree.add(trunk)
+
+        // Sharp dead limbs jutting out for dramatic dark-anime silhouette
+        const limbA = new THREE.Mesh(limbGeo, darkBarkMat)
+        limbA.position.set(-0.72, 2.38, 0.18)
+        limbA.rotation.set(0.15, 0.1, 0.92)
+        limbA.castShadow = config.shadows
+        tree.add(limbA)
+
+        const limbB = new THREE.Mesh(limbGeo, darkBarkMat)
+        limbB.position.set(0.68, 2.72, -0.15)
+        limbB.rotation.set(-0.12, -0.1, -0.84)
+        limbB.castShadow = config.shadows
+        tree.add(limbB)
+
+        const limbC = new THREE.Mesh(limbGeo, darkBarkMat)
+        limbC.position.set(0.15, 3.55, 0.28)
+        limbC.scale.set(0.75, 0.65, 0.75)
+        limbC.rotation.set(0.55, 0.2, 0.28)
+        tree.add(limbC)
+
+        const foliage = new THREE.Group()
+        const tiers = [
+          { y: 2.95, s: 1.08, x: -0.18, mat: pineDarkMat },
+          { y: 3.68, s: 0.86, x: 0.1, mat: pineCrimsonMat },
+          { y: 4.28, s: 0.58, x: -0.05, mat: pineDarkMat },
+        ]
+        tiers.forEach((tr) => {
+          const cone = new THREE.Mesh(tierGeo, tr.mat)
+          cone.position.set(tr.x, tr.y, 0)
+          cone.scale.set(tr.s, 0.88, tr.s * 0.94)
+          cone.rotation.y = idx * 0.6
+          cone.castShadow = config.shadows
+          foliage.add(cone)
+        })
+        tree.add(foliage)
+        scene.add(tree)
+
+        swayingFoliage.push({
+          obj: foliage,
+          baseRotZ: 0,
+          baseRotX: 0,
+          phase: idx * 1.7,
+          amp: 0.022,
+          speed: 0.9,
+        })
+      })
+
+      // Sparse jagged dead saplings along outer flanks
+      const saplingCoords = [
+        { x: -7.15, z: -1.45, ry: 0.6, s: 0.85 },
+        { x: 7.2, z: -1.35, ry: -0.8, s: 0.88 },
+      ]
+      saplingCoords.forEach((sc, idx) => {
+        const sapling = new THREE.Group()
+        sapling.position.set(sc.x, -0.45, sc.z)
+        sapling.rotation.y = sc.ry
+        sapling.scale.setScalar(sc.s)
+
+        const main = new THREE.Mesh(trunkGeo, darkBarkMat)
+        main.scale.set(0.58, 0.82, 0.58)
+        main.position.y = 1.3
+        main.rotation.z = idx === 0 ? 0.14 : -0.16
+        sapling.add(main)
+
+        const twig = new THREE.Mesh(limbGeo, darkBarkMat)
+        twig.scale.set(0.6, 0.68, 0.6)
+        twig.position.set(idx === 0 ? 0.45 : -0.45, 2.05, 0.1)
+        twig.rotation.z = idx === 0 ? -0.78 : 0.78
+        sapling.add(twig)
+        scene.add(sapling)
+      })
+
+      // Procedural low ground mist texture around dark tree bases (zero network cost)
+      const mistCanvas = document.createElement("canvas")
+      mistCanvas.width = 128
+      mistCanvas.height = 128
+      const mCtx = mistCanvas.getContext("2d")!
+      const mGrad = mCtx.createRadialGradient(64, 64, 6, 64, 64, 62)
+      mGrad.addColorStop(0, "rgba(180, 120, 145, 0.45)")
+      mGrad.addColorStop(0.5, "rgba(110, 50, 75, 0.22)")
+      mGrad.addColorStop(1, "rgba(40, 12, 22, 0)")
+      mCtx.fillStyle = mGrad
+      mCtx.fillRect(0, 0, 128, 128)
+      const mistTex = new THREE.CanvasTexture(mistCanvas)
+      disposables.push(mistTex)
+
+      const mistGeo = trackGeo(new THREE.PlaneGeometry(5.6, 5.6))
+      const mistSpots = config.shadows
+        ? [
+            { x: -5.8, z: -2.6, op: 0.26 },
+            { x: 5.8, z: -2.5, op: 0.26 },
+            { x: -4.2, z: -5.9, op: 0.22 },
+            { x: 4.3, z: -5.8, op: 0.22 },
+          ]
+        : [
+            { x: -5.8, z: -2.6, op: 0.24 },
+            { x: 5.8, z: -2.5, op: 0.24 },
+          ]
+      mistSpots.forEach((ms, i) => {
+        const mMat = trackMat(
+          new THREE.MeshBasicMaterial({
+            map: mistTex,
+            transparent: true,
+            opacity: ms.op,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        )
+        const mistPlane = new THREE.Mesh(mistGeo, mMat)
+        mistPlane.rotation.x = -Math.PI / 2
+        mistPlane.position.set(ms.x, -0.34, ms.z)
+        scene.add(mistPlane)
+        driftingMist.push({
+          obj: mistPlane,
+          baseX: ms.x,
+          baseZ: ms.z,
+          baseOpacity: ms.op,
+          phase: i * 1.5,
+        })
+      })
+    }
+
     // Small fixed side stone lanterns for ambiance
     ;[
       { x: -3.8, z: -0.2 },
@@ -1160,6 +1477,20 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         camTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta)
       )
       camera.lookAt(camTarget)
+
+      // Animate gentle wind sway on trees/bamboo & low mist drift in dark mode
+      for (let i = 0; i < swayingFoliage.length; i++) {
+        const sf = swayingFoliage[i]
+        sf.obj.rotation.z = sf.baseRotZ + Math.sin(elapsed * sf.speed + sf.phase) * sf.amp
+        sf.obj.rotation.x = sf.baseRotX + Math.cos(elapsed * sf.speed * 0.7 + sf.phase) * (sf.amp * 0.5)
+      }
+      for (let i = 0; i < driftingMist.length; i++) {
+        const dm = driftingMist[i]
+        dm.obj.position.x = dm.baseX + Math.sin(elapsed * 0.35 + dm.phase) * 0.45
+        dm.obj.position.z = dm.baseZ + Math.cos(elapsed * 0.28 + dm.phase) * 0.25
+        const mat = dm.obj.material as THREE.MeshBasicMaterial
+        mat.opacity = dm.baseOpacity + Math.sin(elapsed * 0.6 + dm.phase) * 0.05
+      }
 
       // Animate floating particles
       const attr = pGeo.getAttribute("position") as THREE.BufferAttribute
