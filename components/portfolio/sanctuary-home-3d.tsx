@@ -30,6 +30,12 @@ export const HOME_VIDEO_SOURCES = {
   yurei: process.env.NEXT_PUBLIC_HOME_VIDEO_YUREI || "/videos/yurei.mp4",
 }
 
+// Resting poster timestamp so the static idle frame shows eyes open clearly
+const POSTER_TIMES: Record<"hanami" | "yurei", number> = {
+  hanami: 0.15,
+  yurei: 2.2,
+}
+
 interface SubtitleCue {
   start: number
   end: number
@@ -185,6 +191,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const resetCamRef = useRef<(() => void) | null>(null)
+  const focusScreenRef = useRef<((active: boolean) => void) | null>(null)
+  const videoFrameDirtyRef = useRef(true)
 
   const [codexOpen, setCodexOpen] = useState(false)
   const [videoMuted, setVideoMuted] = useState(true)
@@ -199,6 +207,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const playIntroRef = useRef<() => void>(() => {})
 
   const activeVideoSrc = customVideoUrl || (isDark ? HOME_VIDEO_SOURCES.yurei : HOME_VIDEO_SOURCES.hanami)
+  const posterTime = customVideoUrl ? 0.1 : POSTER_TIMES[isDark ? "yurei" : "hanami"]
 
   // Cleanup local preview blob URL
   useEffect(() => {
@@ -207,32 +216,49 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
   }, [customVideoUrl])
 
-  // Reset playback state when switching themes or video source
+  // Reset to a calm static poster frame when switching themes or video source (no endless silent loop)
   useEffect(() => {
     setHasRealVideo(false)
     setIsIntroPlaying(false)
     setIntroPlayedOnce(false)
     setVideoTime(0)
     setVideoMuted(true)
+    videoFrameDirtyRef.current = true
+    focusScreenRef.current?.(false)
     const vid = videoRef.current
     if (vid) {
-      vid.loop = true
+      vid.pause()
+      vid.loop = false
       vid.muted = true
       vid.load()
-      vid.play().catch(() => {})
     }
   }, [activeVideoSrc])
+
+  const seekToPoster = (vid: HTMLVideoElement) => {
+    const safeTime = Number.isFinite(vid.duration) && vid.duration > 0
+      ? Math.min(posterTime, Math.max(0, vid.duration - 0.1))
+      : posterTime
+    vid.pause()
+    vid.loop = false
+    vid.muted = true
+    try {
+      vid.currentTime = safeTime
+    } catch {
+      // Ignore seek errors before metadata is ready
+    }
+    videoFrameDirtyRef.current = true
+  }
 
   const handlePlayIntro = () => {
     const vid = videoRef.current
     if (!vid) return
     if (isIntroPlaying) {
-      // Stop intro voice & return to quiet ambient loop
-      vid.muted = true
-      vid.loop = true
+      // Stop intro, pull camera back & rest cleanly on the static poster frame
+      seekToPoster(vid)
       setVideoMuted(true)
       setIsIntroPlaying(false)
       setVideoTime(0)
+      focusScreenRef.current?.(false)
       return
     }
     vid.loop = false
@@ -242,6 +268,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setVideoTime(0)
     setIsIntroPlaying(true)
     setIntroPlayedOnce(true)
+    videoFrameDirtyRef.current = true
+    focusScreenRef.current?.(true)
     vid.play().catch(() => {
       // Fallback muted if browser policy blocks unmuted playback
       vid.muted = true
@@ -298,14 +326,32 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 80)
 
     // Camera spherical orbit state (centered straight-on for symmetrical Torii framing)
-    const camTarget = new THREE.Vector3(0, 1.85, 0)
+    const defaultTarget = new THREE.Vector3(0, 1.85, 0)
+    const cutsceneTarget = new THREE.Vector3(0, 2.05, -2.1)
+    const camTarget = defaultTarget.clone()
+    const camTargetGoal = defaultTarget.clone()
     const spherical = { theta: 0, phi: 1.32, radius: 9.2 }
     const sphericalTarget = { theta: 0, phi: 1.32, radius: 9.2 }
 
     resetCamRef.current = () => {
+      camTargetGoal.copy(defaultTarget)
       sphericalTarget.theta = 0
       sphericalTarget.phi = 1.32
       sphericalTarget.radius = 9.2
+    }
+
+    focusScreenRef.current = (active: boolean) => {
+      if (active) {
+        camTargetGoal.copy(cutsceneTarget)
+        sphericalTarget.theta = 0
+        sphericalTarget.phi = 1.54
+        sphericalTarget.radius = 3.95
+      } else {
+        camTargetGoal.copy(defaultTarget)
+        sphericalTarget.theta = 0
+        sphericalTarget.phi = 1.32
+        sphericalTarget.radius = 9.2
+      }
     }
 
     // ── Lighting ──
@@ -805,12 +851,17 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       bellAngle += bellVel
       bellPivot.rotation.x = bellAngle
 
-      // Update screen texture (switch automatically to real VideoTexture once ready!)
+      // Update screen texture (static crisp poster frame when paused, live video when playing)
       const vid = videoRef.current
       if (vid && vid.readyState >= 2 && videoTex && vid.src) {
         if (screenMat.map !== videoTex) {
           screenMat.map = videoTex
           screenMat.needsUpdate = true
+          videoFrameDirtyRef.current = true
+        }
+        if (!vid.paused || videoFrameDirtyRef.current) {
+          videoTex.needsUpdate = true
+          if (vid.paused) videoFrameDirtyRef.current = false
         }
       } else {
         placeholder.draw(elapsed)
@@ -821,10 +872,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         }
       }
 
-      // Smooth damped camera orbit
-      spherical.theta += (sphericalTarget.theta - spherical.theta) * 0.08
-      spherical.phi += (sphericalTarget.phi - spherical.phi) * 0.08
-      spherical.radius += (sphericalTarget.radius - spherical.radius) * 0.08
+      // Smooth damped camera orbit & cutscene focus zoom
+      camTarget.lerp(camTargetGoal, 0.065)
+      spherical.theta += (sphericalTarget.theta - spherical.theta) * 0.065
+      spherical.phi += (sphericalTarget.phi - spherical.phi) * 0.065
+      spherical.radius += (sphericalTarget.radius - spherical.radius) * 0.065
 
       camera.position.set(
         camTarget.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta),
@@ -895,14 +947,27 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       <video
         ref={videoRef}
         src={activeVideoSrc}
-        autoPlay
-        loop={!isIntroPlaying}
         muted={videoMuted}
         playsInline
         preload="auto"
         crossOrigin="anonymous"
-        onCanPlay={() => setHasRealVideo(true)}
-        onLoadedData={() => setHasRealVideo(true)}
+        onLoadedMetadata={(e) => {
+          if (!isIntroPlaying) seekToPoster(e.currentTarget)
+        }}
+        onLoadedData={(e) => {
+          setHasRealVideo(true)
+          videoFrameDirtyRef.current = true
+          if (!isIntroPlaying && e.currentTarget.currentTime === 0) {
+            seekToPoster(e.currentTarget)
+          }
+        }}
+        onCanPlay={() => {
+          setHasRealVideo(true)
+          videoFrameDirtyRef.current = true
+        }}
+        onSeeked={() => {
+          videoFrameDirtyRef.current = true
+        }}
         onTimeUpdate={(e) => {
           if (isIntroPlaying) setVideoTime(e.currentTarget.currentTime)
         }}
@@ -910,13 +975,12 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           const vid = e.currentTarget
           setIsIntroPlaying(false)
           setVideoTime(0)
-          vid.loop = true
-          vid.muted = true
           setVideoMuted(true)
-          vid.play().catch(() => {})
+          seekToPoster(vid)
+          focusScreenRef.current?.(false)
         }}
         onError={() => setHasRealVideo(false)}
-        className={config.useWebGL && !webglError ? "hidden" : "absolute inset-0 w-full h-full object-cover opacity-80"}
+        className={config.useWebGL && !webglError ? "hidden" : "absolute inset-0 w-full h-full object-cover opacity-85"}
         style={{ display: config.useWebGL && !webglError ? "none" : hasRealVideo ? "block" : "none" }}
       />
 
@@ -1184,6 +1248,28 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               </a>
             )}
           </div>
+        </div>
+      )}
+
+      {/* ── Idle Cutscene CTA (shows cleanly above hint bar until intro plays) ── */}
+      {hasRealVideo && !isIntroPlaying && (
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20">
+          <button
+            type="button"
+            onClick={handlePlayIntro}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border text-xs font-mono font-bold uppercase tracking-widest backdrop-blur-md shadow-xl transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+            style={{
+              borderColor: accent,
+              background: isDark ? "rgba(24, 9, 14, 0.88)" : "rgba(255, 249, 240, 0.94)",
+              color: accentText,
+              boxShadow: isDark
+                ? "0 8px 28px rgba(239,68,68,0.28)"
+                : "0 8px 24px rgba(178,58,46,0.2)",
+            }}
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>{introPlayedOnce ? "Replay Intro" : "Play Intro"}</span>
+          </button>
         </div>
       )}
 
