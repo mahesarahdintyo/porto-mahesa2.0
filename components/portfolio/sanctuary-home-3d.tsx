@@ -8,7 +8,9 @@ import {
   Film,
   Mail,
   Move,
+  Play,
   RotateCcw,
+  Square,
   Volume2,
   VolumeX,
   X,
@@ -20,12 +22,56 @@ import { playZenSound } from "@/lib/sound"
 import type { ShrineId } from "./shrine-chamber-modal"
 
 /**
- * Drop your custom looping MP4 videos into `public/videos/` using these paths
+ * Drop your custom MP4 videos into `public/videos/` using these paths
  * (or set NEXT_PUBLIC_HOME_VIDEO_HANAMI / NEXT_PUBLIC_HOME_VIDEO_YUREI in .env.local).
  */
 export const HOME_VIDEO_SOURCES = {
-  hanami: process.env.NEXT_PUBLIC_HOME_VIDEO_HANAMI || "/videos/home-hanami.mp4",
-  yurei: process.env.NEXT_PUBLIC_HOME_VIDEO_YUREI || "/videos/home-yurei.mp4",
+  hanami: process.env.NEXT_PUBLIC_HOME_VIDEO_HANAMI || "/videos/hanami.mp4",
+  yurei: process.env.NEXT_PUBLIC_HOME_VIDEO_YUREI || "/videos/yurei.mp4",
+}
+
+interface SubtitleCue {
+  start: number
+  end: number
+  text: string
+}
+
+// Synced to the spoken English dialogue in the 15s Gemini intro clips
+const INTRO_SUBTITLES: Record<"hanami" | "yurei", SubtitleCue[]> = {
+  hanami: [
+    {
+      start: 0,
+      end: 4.5,
+      text: "They say perfection doesn't exist, but I build interfaces anyway.",
+    },
+    {
+      start: 4.5,
+      end: 9.8,
+      text: "Designer, developer, and occasional digital magician —",
+    },
+    {
+      start: 9.8,
+      end: 15.2,
+      text: "turning coffee and clean code into experiences you didn't even know you were waiting for.",
+    },
+  ],
+  yurei: [
+    {
+      start: 0,
+      end: 6.4,
+      text: "Forging sharp, performant interfaces from the quiet depths of code.",
+    },
+    {
+      start: 6.4,
+      end: 11.2,
+      text: "Obsessed with high-performance architectures,",
+    },
+    {
+      start: 11.2,
+      end: 15.2,
+      text: "microscopic UI details...",
+    },
+  ],
 }
 
 function GithubMiniIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
@@ -118,7 +164,7 @@ function createPlaceholderScreenCanvas(isDark: boolean): {
     )
     ctx.font = "11px monospace"
     ctx.fillStyle = isDark ? "rgba(255,255,255,0.45)" : "rgba(60,40,30,0.5)"
-    ctx.fillText("public/videos/home-" + (isDark ? "yurei" : "hanami") + ".mp4", cx, h - 26)
+    ctx.fillText("public/videos/" + (isDark ? "yurei" : "hanami") + ".mp4", cx, h - 26)
   }
 
   draw(0)
@@ -142,11 +188,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
   const [codexOpen, setCodexOpen] = useState(false)
   const [videoMuted, setVideoMuted] = useState(true)
+  const [isIntroPlaying, setIsIntroPlaying] = useState(false)
+  const [introPlayedOnce, setIntroPlayedOnce] = useState(false)
+  const [videoTime, setVideoTime] = useState(0)
   const [hasRealVideo, setHasRealVideo] = useState(false)
   const [customVideoUrl, setCustomVideoUrl] = useState<string | null>(null)
   const [webglError, setWebglError] = useState(false)
   const [bellRings, setBellRings] = useState(0)
   const [orbHint, setOrbHint] = useState<string | null>(null)
+  const playIntroRef = useRef<() => void>(() => {})
 
   const activeVideoSrc = customVideoUrl || (isDark ? HOME_VIDEO_SOURCES.yurei : HOME_VIDEO_SOURCES.hanami)
 
@@ -157,10 +207,56 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
   }, [customVideoUrl])
 
-  // Probe whether configured video actually loads
+  // Reset playback state when switching themes or video source
   useEffect(() => {
     setHasRealVideo(false)
+    setIsIntroPlaying(false)
+    setIntroPlayedOnce(false)
+    setVideoTime(0)
+    setVideoMuted(true)
+    const vid = videoRef.current
+    if (vid) {
+      vid.loop = true
+      vid.muted = true
+      vid.load()
+      vid.play().catch(() => {})
+    }
   }, [activeVideoSrc])
+
+  const handlePlayIntro = () => {
+    const vid = videoRef.current
+    if (!vid) return
+    if (isIntroPlaying) {
+      // Stop intro voice & return to quiet ambient loop
+      vid.muted = true
+      vid.loop = true
+      setVideoMuted(true)
+      setIsIntroPlaying(false)
+      setVideoTime(0)
+      return
+    }
+    vid.loop = false
+    vid.muted = false
+    vid.currentTime = 0
+    setVideoMuted(false)
+    setVideoTime(0)
+    setIsIntroPlaying(true)
+    setIntroPlayedOnce(true)
+    vid.play().catch(() => {
+      // Fallback muted if browser policy blocks unmuted playback
+      vid.muted = true
+      setVideoMuted(true)
+      vid.play().catch(() => {})
+    })
+  }
+  playIntroRef.current = handlePlayIntro
+
+  const activeSubtitle =
+    isIntroPlaying && !customVideoUrl
+      ? INTRO_SUBTITLES[isDark ? "yurei" : "hanami"].find(
+          (cue) => videoTime >= cue.start && videoTime < cue.end
+        )?.text ?? null
+      : null
 
   // Main Three.js Real-Time WebGL Scene
   useEffect(() => {
@@ -382,6 +478,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     const screenMat = new THREE.MeshBasicMaterial({
       map: placeholderTex,
+      toneMapped: false,
     })
     const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.62, 2.04), screenMat)
     screenPlane.position.z = 0.07
@@ -542,6 +639,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         return
       }
 
+      // Check Torii Video Screen click (play/stop voice intro)
+      if (raycaster.intersectObject(screenPlane, false).length > 0) {
+        const vid = videoRef.current
+        if (vid && vid.readyState >= 2) {
+          playIntroRef.current()
+          return
+        }
+      }
+
       mode = "orbit"
       renderer.domElement.style.cursor = "grabbing"
     }
@@ -574,7 +680,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const hitOrb =
         raycaster.intersectObject(orbCore, false).length > 0 ||
         raycaster.intersectObject(orbCage, false).length > 0
-      renderer.domElement.style.cursor = hitBell || hitOrb ? "pointer" : "grab"
+      const hitScreen =
+        videoRef.current !== null &&
+        videoRef.current.readyState >= 2 &&
+        raycaster.intersectObject(screenPlane, false).length > 0
+      renderer.domElement.style.cursor = hitBell || hitOrb || hitScreen ? "pointer" : "grab"
     }
 
     const onPointerUp = () => {
@@ -744,13 +854,27 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         ref={videoRef}
         src={activeVideoSrc}
         autoPlay
-        loop
+        loop={!isIntroPlaying}
         muted={videoMuted}
         playsInline
+        preload="auto"
         crossOrigin="anonymous"
         onCanPlay={() => setHasRealVideo(true)}
+        onLoadedData={() => setHasRealVideo(true)}
+        onTimeUpdate={(e) => {
+          if (isIntroPlaying) setVideoTime(e.currentTarget.currentTime)
+        }}
+        onEnded={(e) => {
+          const vid = e.currentTarget
+          setIsIntroPlaying(false)
+          setVideoTime(0)
+          vid.loop = true
+          vid.muted = true
+          setVideoMuted(true)
+          vid.play().catch(() => {})
+        }}
         onError={() => setHasRealVideo(false)}
-        className={config.useWebGL && !webglError ? "hidden" : "absolute inset-0 w-full h-full object-cover opacity-55"}
+        className={config.useWebGL && !webglError ? "hidden" : "absolute inset-0 w-full h-full object-cover opacity-80"}
         style={{ display: config.useWebGL && !webglError ? "none" : hasRealVideo ? "block" : "none" }}
       />
 
@@ -775,17 +899,25 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               : "radial-gradient(ellipse at 50% 42%, #fdf7ea 0%, #eadbc4 78%)",
           }}
         >
-          <img
-            src={isDark ? "/images/courtyard/torii-yurei.png" : "/images/courtyard/torii-hanami.png"}
-            alt="Torii Sanctuary Lite Mode"
-            className="w-56 sm:w-72 h-auto object-contain mb-4 transition-transform duration-500 hover:scale-105 cursor-pointer"
-            draggable={false}
-            onClick={() => {
-              playZenSound(isDark ? "gong" : "chime", isDark)
-              setBellRings((r) => r + 1)
+          {!hasRealVideo && (
+            <img
+              src={isDark ? "/images/courtyard/torii-yurei.png" : "/images/courtyard/torii-hanami.png"}
+              alt="Torii Sanctuary Lite Mode"
+              className="w-56 sm:w-72 h-auto object-contain mb-4 transition-transform duration-500 hover:scale-105 cursor-pointer"
+              draggable={false}
+              onClick={() => {
+                playZenSound(isDark ? "gong" : "chime", isDark)
+                setBellRings((r) => r + 1)
+              }}
+            />
+          )}
+          <span className="relative z-10 text-[11px] font-mono uppercase tracking-widest opacity-80 px-3 py-1 rounded-full border backdrop-blur-md"
+            style={{
+              color: accentText,
+              borderColor: borderCol,
+              background: isDark ? "rgba(12,7,10,0.65)" : "rgba(255,250,242,0.72)",
             }}
-          />
-          <span className="text-[11px] font-mono uppercase tracking-widest opacity-70" style={{ color: accentText }}>
+          >
             Lite Mode (2.5D) Active · Switch graphics in header for full 3D WebGL
           </span>
         </div>
@@ -871,7 +1003,37 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         {hasRealVideo && (
           <button
             type="button"
-            onClick={() => setVideoMuted((m) => !m)}
+            onClick={handlePlayIntro}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-[10px] font-mono font-bold uppercase tracking-wider backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
+            style={{
+              borderColor: accent,
+              background: isIntroPlaying
+                ? accent
+                : isDark
+                  ? "rgba(28, 10, 14, 0.85)"
+                  : "rgba(255, 248, 238, 0.92)",
+              color: isIntroPlaying ? "#ffffff" : accentText,
+              boxShadow: isIntroPlaying
+                ? isDark
+                  ? "0 0 18px rgba(239,68,68,0.45)"
+                  : "0 0 16px rgba(178,58,46,0.35)"
+                : "none",
+            }}
+            title={isIntroPlaying ? "Stop voiced intro" : "Play voiced intro with subtitles"}
+          >
+            {isIntroPlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+            <span>{isIntroPlaying ? "Stop Intro" : introPlayedOnce ? "Replay Intro" : "Play Intro"}</span>
+          </button>
+        )}
+
+        {hasRealVideo && (
+          <button
+            type="button"
+            onClick={() => {
+              const nextMuted = !videoMuted
+              setVideoMuted(nextMuted)
+              if (videoRef.current) videoRef.current.muted = nextMuted
+            }}
             className="p-2 rounded-xl border backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
             style={{
               borderColor: borderCol,
@@ -983,6 +1145,24 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         </div>
       )}
 
+      {/* ── Synced Voiced Intro Subtitles ── */}
+      {activeSubtitle && (
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 pointer-events-none w-[min(92%,640px)] text-center">
+          <p
+            key={activeSubtitle}
+            className="inline-block px-4 py-2 rounded-2xl border text-xs sm:text-sm md:text-base font-medium leading-snug backdrop-blur-md shadow-xl"
+            style={{
+              borderColor: borderCol,
+              background: isDark ? "rgba(10, 5, 8, 0.82)" : "rgba(255, 250, 242, 0.88)",
+              color: isDark ? "#ffe4e6" : "#2d1d17",
+              animation: "hanakage-chamber-enter 0.25s ease-out both",
+            }}
+          >
+            “{activeSubtitle}”
+          </p>
+        </div>
+      )}
+
       {/* ── Bottom Control Hint Bar ── */}
       {config.useWebGL && !webglError && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[92%]">
@@ -996,7 +1176,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           >
             <Move className="w-3 h-3 shrink-0" />
             <span>
-              {orbHint || "Drag scene to orbit · Scroll zoom · Drag orb / WASD to move light · Click bell to ring"}
+              {orbHint || "Click screen to play intro · Drag to orbit · Scroll zoom · Drag orb / WASD · Click bell"}
             </span>
           </div>
         </div>
