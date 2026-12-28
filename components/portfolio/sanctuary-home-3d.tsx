@@ -195,6 +195,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const videoFrameDirtyRef = useRef(true)
   const posterSeekedRef = useRef(false)
   const videoReadyRef = useRef(false)
+  const posterSettledRef = useRef(false)
 
   const [codexOpen, setCodexOpen] = useState(false)
   const [videoMuted, setVideoMuted] = useState(true)
@@ -228,8 +229,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     videoFrameDirtyRef.current = true
     posterSeekedRef.current = false
     videoReadyRef.current = false
+    posterSettledRef.current = false
     focusScreenRef.current?.(false)
     const vid = videoRef.current
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null
     if (vid) {
       vid.pause()
       vid.loop = false
@@ -243,6 +246,18 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         setHasRealVideo(true)
         seekToPoster(vid)
       }
+      // Safety net so the veil always dissolves cleanly if a browser skips onSeeked
+      fallbackTimer = setTimeout(() => {
+        if (vid.readyState >= 2) {
+          videoReadyRef.current = true
+          posterSettledRef.current = true
+          videoFrameDirtyRef.current = true
+          setHasRealVideo(true)
+        }
+      }, 950)
+    }
+    return () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeVideoSrc])
@@ -259,8 +274,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       try {
         vid.currentTime = safeTime
       } catch {
-        // Ignore seek errors before metadata is ready
+        posterSettledRef.current = true
       }
+    } else {
+      posterSettledRef.current = true
     }
     videoFrameDirtyRef.current = true
   }
@@ -284,6 +301,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setVideoTime(0)
     setIsIntroPlaying(true)
     setIntroPlayedOnce(true)
+    posterSettledRef.current = true
     videoFrameDirtyRef.current = true
     focusScreenRef.current?.(true)
     vid.play().catch(() => {
@@ -572,12 +590,26 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
 
     const screenMat = new THREE.MeshBasicMaterial({
-      map: placeholderTex,
+      color: isDark ? 0x16101d : 0xf4e8d6,
       toneMapped: false,
     })
     const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.56, 2.0), screenMat)
-    screenPlane.position.z = 0.07
+    screenPlane.position.z = 0.068
     screenFrame.add(screenPlane)
+
+    // Cross-fade veil holding the Hanami/Yurei emblem smoothly while the video frame loads & seeks
+    const veilMat = new THREE.MeshBasicMaterial({
+      map: placeholderTex,
+      transparent: true,
+      opacity: 1,
+      toneMapped: false,
+      depthWrite: false,
+    })
+    const veilPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.565, 2.005), veilMat)
+    veilPlane.position.z = 0.074
+    screenFrame.add(veilPlane)
+    let videoReveal = 0
+    let lastElapsed = 0
 
     // ── Interactive Object 1: Hanging Suzu Bell on right outer Nuki overhang (clear of video screen) ──
     const bellPivot = new THREE.Group()
@@ -1467,25 +1499,38 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       bellAngle += bellVel
       bellPivot.rotation.x = bellAngle
 
-      // Update screen texture (static crisp poster frame when paused, live video when playing)
+      // Update screen texture with silky cross-fade veil dissolve (zero hard snap or closed-eye flash)
+      const dt = Math.min(0.05, Math.max(0.001, elapsed - lastElapsed))
+      lastElapsed = elapsed
       const vid = videoRef.current
-      if (vid && videoTex && vid.src && (vid.readyState >= 2 || videoReadyRef.current)) {
-        if (vid.readyState >= 2 && screenMat.map !== videoTex) {
+      if (vid && videoTex && vid.src && vid.readyState >= 2) {
+        if (screenMat.map !== videoTex) {
+          screenMat.color.setHex(0xffffff)
           screenMat.map = videoTex
           screenMat.needsUpdate = true
           videoFrameDirtyRef.current = true
         }
-        if (vid.readyState >= 2 && (!vid.paused || videoFrameDirtyRef.current)) {
+        if (!vid.paused || videoFrameDirtyRef.current) {
           videoTex.needsUpdate = true
           if (vid.paused && !vid.seeking) videoFrameDirtyRef.current = false
         }
-      } else {
+      }
+
+      const targetReveal = posterSettledRef.current && videoReadyRef.current ? 1 : 0
+      const revealStep = Math.min(0.09, dt * 1.95)
+      if (Math.abs(targetReveal - videoReveal) > 0.002) {
+        videoReveal += (targetReveal - videoReveal) * Math.max(revealStep, 0.045)
+        if (Math.abs(targetReveal - videoReveal) <= 0.004) videoReveal = targetReveal
+      }
+      // Smooth cubic ease-out dissolve for the veil over the anime portrait
+      const easedReveal = 1 - Math.pow(1 - videoReveal, 3)
+      if (easedReveal < 0.996) {
+        veilPlane.visible = true
+        veilMat.opacity = 1 - easedReveal
         placeholder.draw(elapsed)
         placeholderTex.needsUpdate = true
-        if (screenMat.map !== placeholderTex) {
-          screenMat.map = placeholderTex
-          screenMat.needsUpdate = true
-        }
+      } else {
+        veilPlane.visible = false
       }
 
       // Smooth damped camera orbit & cutscene focus zoom
@@ -1544,6 +1589,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       pMat.dispose()
       plaqueTex.dispose()
       placeholderTex.dispose()
+      veilMat.dispose()
+      screenMat.dispose()
       videoTex?.dispose()
       disposables.forEach((d) => d.dispose())
       renderer.dispose()
@@ -1599,6 +1646,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         }}
         onSeeked={() => {
           videoReadyRef.current = true
+          posterSettledRef.current = true
           videoFrameDirtyRef.current = true
         }}
         onTimeUpdate={(e) => {

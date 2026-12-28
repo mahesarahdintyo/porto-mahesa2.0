@@ -98,33 +98,45 @@ export function ShrineChamberModal({
   const isDark = theme === "yurei"
 
   const [doorsOpen, setDoorsOpen] = useState(false)
-  const [chamberKey, setChamberKey] = useState(0)
+  const [modalVisible, setModalVisible] = useState(false)
   const isClosingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const wasOpenRef = useRef(false)
 
-  // Open Shoji doors only when transitioning from closed -> open
+  // Open Shoji doors only after WebGL/chamber paints its first frame so sliding stays butter-smooth
   useEffect(() => {
     if (activeShrine && !wasOpenRef.current) {
       wasOpenRef.current = true
       isClosingRef.current = false
       setDoorsOpen(false)
+      setModalVisible(false)
       playZenSound("shoji", isDark)
-      const timer = setTimeout(() => setDoorsOpen(true), 45)
-      return () => clearTimeout(timer)
+      let raf1 = 0
+      let raf2 = 0
+      let openTimer: ReturnType<typeof setTimeout> | null = null
+      raf1 = requestAnimationFrame(() => {
+        setModalVisible(true)
+        raf2 = requestAnimationFrame(() => {
+          openTimer = setTimeout(() => setDoorsOpen(true), 140)
+        })
+      })
+      return () => {
+        cancelAnimationFrame(raf1)
+        cancelAnimationFrame(raf2)
+        if (openTimer) clearTimeout(openTimer)
+      }
     }
     if (!activeShrine) {
       wasOpenRef.current = false
+      setModalVisible(false)
+      setDoorsOpen(false)
     }
   }, [activeShrine, isDark])
 
-  // Reset scroll position and trigger enter animation when switching chambers
+  // Reset scroll position when switching chambers (without double-remounting WebGL)
   useEffect(() => {
-    if (activeShrine) {
-      setChamberKey((k) => k + 1)
-      if (contentRef.current) {
-        contentRef.current.scrollTo({ top: 0, behavior: "auto" })
-      }
+    if (activeShrine && contentRef.current) {
+      contentRef.current.scrollTo({ top: 0, behavior: "auto" })
     }
   }, [activeShrine])
 
@@ -135,9 +147,10 @@ export function ShrineChamberModal({
     playZenSound("shoji", isDark)
     playZenSound("wood", isDark)
     setTimeout(() => {
+      setModalVisible(false)
       onClose()
       isClosingRef.current = false
-    }, 420)
+    }, 520)
   }
 
   const handleWarp = (id: ShrineId) => {
@@ -195,9 +208,11 @@ export function ShrineChamberModal({
       className="fixed inset-0 z-50 flex flex-col w-screen h-screen overflow-hidden select-none"
       style={{
         background: isDark
-          ? "radial-gradient(ellipse 80% 70% at 50% 35%, rgba(28, 12, 16, 0.94) 0%, rgba(8, 5, 8, 0.97) 100%)"
-          : "radial-gradient(ellipse 85% 75% at 50% 30%, rgba(254, 249, 240, 0.94) 0%, rgba(242, 230, 210, 0.96) 100%)",
-        backdropFilter: "blur(12px)",
+          ? "radial-gradient(ellipse 80% 70% at 50% 35%, rgba(28, 12, 16, 0.96) 0%, rgba(8, 5, 8, 0.98) 100%)"
+          : "radial-gradient(ellipse 85% 75% at 50% 30%, rgba(254, 249, 240, 0.96) 0%, rgba(242, 230, 210, 0.98) 100%)",
+        opacity: modalVisible ? 1 : 0,
+        transition: "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        willChange: "opacity",
       }}
     >
       {/* Subtle Ambient Chamber Backdrop Pattern */}
@@ -211,18 +226,29 @@ export function ShrineChamberModal({
         aria-hidden="true"
       />
 
-      {/* Sliding Shoji Doors Transition */}
+      {/* Sliding Shoji Doors Transition (GPU-accelerated, zero layout thrash) */}
       <div
         className="absolute inset-0 pointer-events-none z-40 flex overflow-hidden"
+        style={{ contain: "layout paint" }}
         aria-hidden="true"
       >
         <div
-          className="w-1/2 h-full transition-transform duration-500 ease-in-out border-r"
+          className="w-1/2 h-full border-r"
           style={{
-            transform: doorsOpen ? "translateX(-100%)" : "translateX(0)",
-            background: isDark ? "#120c10" : "#fdf6ec",
-            borderColor: isDark ? "#4a1e24" : "#8e2b20",
-            boxShadow: "10px 0 35px rgba(0,0,0,0.5)",
+            transform: doorsOpen ? "translate3d(-102%, 0, 0)" : "translate3d(0, 0, 0)",
+            transition: doorsOpen
+              ? "transform 720ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease 460ms"
+              : "transform 480ms cubic-bezier(0.4, 0, 0.2, 1), opacity 180ms ease",
+            opacity: doorsOpen ? 0.92 : 1,
+            willChange: "transform, opacity",
+            backfaceVisibility: "hidden",
+            background: isDark
+              ? "linear-gradient(90deg, #10090d 0%, #170e14 100%)"
+              : "linear-gradient(90deg, #faf1e2 0%, #fdf8ef 100%)",
+            borderColor: isDark ? "#5c252d" : "#9c392d",
+            boxShadow: isDark
+              ? "12px 0 40px rgba(0,0,0,0.65)"
+              : "12px 0 36px rgba(84,48,26,0.22)",
           }}
         >
           <div
@@ -238,12 +264,22 @@ export function ShrineChamberModal({
           />
         </div>
         <div
-          className="w-1/2 h-full transition-transform duration-500 ease-in-out border-l"
+          className="w-1/2 h-full border-l"
           style={{
-            transform: doorsOpen ? "translateX(100%)" : "translateX(0)",
-            background: isDark ? "#120c10" : "#fdf6ec",
-            borderColor: isDark ? "#4a1e24" : "#8e2b20",
-            boxShadow: "-10px 0 35px rgba(0,0,0,0.5)",
+            transform: doorsOpen ? "translate3d(102%, 0, 0)" : "translate3d(0, 0, 0)",
+            transition: doorsOpen
+              ? "transform 720ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease 460ms"
+              : "transform 480ms cubic-bezier(0.4, 0, 0.2, 1), opacity 180ms ease",
+            opacity: doorsOpen ? 0.92 : 1,
+            willChange: "transform, opacity",
+            backfaceVisibility: "hidden",
+            background: isDark
+              ? "linear-gradient(270deg, #10090d 0%, #170e14 100%)"
+              : "linear-gradient(270deg, #faf1e2 0%, #fdf8ef 100%)",
+            borderColor: isDark ? "#5c252d" : "#9c392d",
+            boxShadow: isDark
+              ? "-12px 0 40px rgba(0,0,0,0.65)"
+              : "-12px 0 36px rgba(84,48,26,0.22)",
           }}
         >
           <div
@@ -258,6 +294,17 @@ export function ShrineChamberModal({
             }}
           />
         </div>
+        {/* Center seam light glow fading softly as doors part */}
+        <div
+          className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[3px]"
+          style={{
+            background: isDark
+              ? "linear-gradient(to bottom, transparent, rgba(239,68,68,0.65), transparent)"
+              : "linear-gradient(to bottom, transparent, rgba(212,166,72,0.75), transparent)",
+            opacity: doorsOpen ? 0 : 0.9,
+            transition: "opacity 240ms ease",
+          }}
+        />
       </div>
 
       {/* ── TOP COMPACT CHAMBER HUD ── */}
@@ -327,9 +374,15 @@ export function ShrineChamberModal({
         }`}
       >
         <div
-          key={`${activeShrine}-${chamberKey}`}
+          key={activeShrine}
           className={activeShrine === "hero" ? "w-full h-full flex-1 flex flex-col" : "w-full my-auto"}
-          style={{ animation: "hanakage-chamber-enter 0.35s ease-out both" }}
+          style={{
+            transform: doorsOpen ? "scale(1)" : "scale(0.975)",
+            opacity: doorsOpen ? 1 : 0.72,
+            transition:
+              "transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms cubic-bezier(0.22, 1, 0.36, 1)",
+            willChange: "transform, opacity",
+          }}
         >
           {renderChamber()}
         </div>
