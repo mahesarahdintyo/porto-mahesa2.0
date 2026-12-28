@@ -631,6 +631,282 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     )
     orbGroup.add(orbLight)
 
+    // ── Step 1: Lightweight Shrine Courtyard Architecture (Shared Materials & InstancedMesh) ──
+    const disposables: Array<{ dispose: () => void }> = []
+    const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      disposables.push(g)
+      return g
+    }
+    const trackMat = <T extends THREE.Material>(m: T): T => {
+      disposables.push(m)
+      return m
+    }
+
+    const paleStoneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x3b3340 : 0xcfc4b2,
+        roughness: 0.9,
+        metalness: 0.04,
+      })
+    )
+    const pathStoneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x261f29 : 0x9e9281,
+        roughness: 0.86,
+        metalness: 0.06,
+      })
+    )
+    const mossMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x2a2429 : 0x6f8454,
+        roughness: 0.96,
+        metalness: 0.02,
+      })
+    )
+    const woodRopeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x4b1d24 : 0x9c7c48,
+        roughness: 0.88,
+        metalness: 0.05,
+      })
+    )
+
+    // 1A. Stepping-stone path (Tobi-ishi) from under the Torii gate to the front steps
+    const steppingGeo = trackGeo(new THREE.CylinderGeometry(0.56, 0.62, 0.06, 9))
+    const steppingCoords: Array<{ x: number; z: number; sx: number; sz: number; ry: number }> = [
+      { x: 0.0, z: -0.92, sx: 1.48, sz: 0.78, ry: 0.04 },
+      { x: -0.14, z: -0.05, sx: 1.24, sz: 0.74, ry: -0.18 },
+      { x: 0.16, z: 0.82, sx: 1.32, sz: 0.76, ry: 0.14 },
+      { x: -0.12, z: 1.74, sx: 1.2, sz: 0.74, ry: -0.12 },
+      { x: 0.15, z: 2.66, sx: 1.28, sz: 0.76, ry: 0.2 },
+      { x: -0.08, z: 3.58, sx: 1.36, sz: 0.78, ry: -0.08 },
+      { x: 0.02, z: 4.55, sx: 1.72, sz: 0.86, ry: 0.0 },
+    ]
+    steppingCoords.forEach((s) => {
+      const slab = new THREE.Mesh(steppingGeo, pathStoneMat)
+      slab.position.set(s.x, 0.015, s.z)
+      slab.scale.set(s.sx, 1, s.sz)
+      slab.rotation.y = s.ry
+      slab.receiveShadow = true
+      scene.add(slab)
+    })
+
+    // 1B. Front carved stone approach steps (Ishidan) & outer pavers grounding the pedestal
+    const stepTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.85, 0.22, 0.76)), paleStoneMat)
+    stepTop.position.set(0, -0.11, 5.72)
+    stepTop.castShadow = config.shadows
+    stepTop.receiveShadow = true
+    scene.add(stepTop)
+
+    const stepLower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.25, 0.23, 0.78)), pathStoneMat)
+    stepLower.position.set(0, -0.335, 6.28)
+    stepLower.castShadow = config.shadows
+    stepLower.receiveShadow = true
+    scene.add(stepLower)
+
+    const curbGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.34, 1.32))
+    ;[-1.56, 1.56].forEach((x) => {
+      const curb = new THREE.Mesh(curbGeo, stoneMat)
+      curb.position.set(x, -0.28, 5.95)
+      curb.rotation.x = 0.14
+      curb.castShadow = config.shadows
+      curb.receiveShadow = true
+      scene.add(curb)
+    })
+
+    const outerPaverGeo = trackGeo(new THREE.CylinderGeometry(0.72, 0.78, 0.06, 8))
+    ;[
+      { x: 0.0, z: 7.38, sx: 1.55, sz: 0.85, ry: 0.05 },
+      { x: -0.18, z: 8.55, sx: 1.32, sz: 0.82, ry: -0.16 },
+      { x: 0.14, z: 9.72, sx: 1.44, sz: 0.86, ry: 0.11 },
+    ].forEach((p) => {
+      const paver = new THREE.Mesh(outerPaverGeo, pathStoneMat)
+      paver.position.set(p.x, -0.43, p.z)
+      paver.scale.set(p.sx, 1, p.sz)
+      paver.rotation.y = p.ry
+      paver.receiveShadow = true
+      scene.add(paver)
+    })
+
+    // 1C. Entrance boundary bollards (Kekkai posts) framing the front walkway
+    const bollardBaseGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.16, 0.36))
+    const bollardShaftGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.78, 0.24))
+    const bollardCapGeo = trackGeo(new THREE.ConeGeometry(0.22, 0.16, 4))
+    const bollardRingGeo = trackGeo(new THREE.BoxGeometry(0.265, 0.07, 0.265))
+    ;[-1.72, 1.72].forEach((x) => {
+      const postGroup = new THREE.Group()
+      postGroup.position.set(x, 0, 4.92)
+
+      const bBase = new THREE.Mesh(bollardBaseGeo, stoneMat)
+      bBase.position.y = 0.08
+      bBase.castShadow = config.shadows
+      bBase.receiveShadow = true
+      postGroup.add(bBase)
+
+      const bShaft = new THREE.Mesh(bollardShaftGeo, paleStoneMat)
+      bShaft.position.y = 0.55
+      bShaft.castShadow = config.shadows
+      bShaft.receiveShadow = true
+      postGroup.add(bShaft)
+
+      const bRing = new THREE.Mesh(bollardRingGeo, trimMat)
+      bRing.position.y = 0.82
+      postGroup.add(bRing)
+
+      const bCap = new THREE.Mesh(bollardCapGeo, stoneMat)
+      bCap.position.y = 1.02
+      bCap.rotation.y = Math.PI / 4
+      bCap.castShadow = config.shadows
+      postGroup.add(bCap)
+
+      scene.add(postGroup)
+    })
+
+    // 1D. Curved low stone fence (Tamagaki) framing left & right rear courtyard wings
+    const fenceRadius = 4.92
+    const postGeo = trackGeo(new THREE.BoxGeometry(0.2, 0.96, 0.2))
+    const postTallGeo = trackGeo(new THREE.BoxGeometry(0.24, 1.12, 0.24))
+    const postCapGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.08, 0.28))
+    const balusterGeo = trackGeo(new THREE.BoxGeometry(0.065, 0.59, 0.065))
+
+    const fenceWings: Array<[number, number]> = [
+      [(172 * Math.PI) / 180, (238 * Math.PI) / 180], // back-left wing
+      [(-58 * Math.PI) / 180, (8 * Math.PI) / 180], // back-right wing (mirror)
+    ]
+    const segmentsPerWing = 5
+    const balustersPerSeg = 3
+    const totalBalusters = fenceWings.length * segmentsPerWing * balustersPerSeg
+    const balusterInst = new THREE.InstancedMesh(balusterGeo, paleStoneMat, totalBalusters)
+    balusterInst.castShadow = config.shadows
+    balusterInst.receiveShadow = true
+    const dummy = new THREE.Object3D()
+    let bIdx = 0
+
+    fenceWings.forEach(([startDeg, endDeg]) => {
+      const pts: Array<THREE.Vector3> = []
+      for (let i = 0; i <= segmentsPerWing; i++) {
+        const t = i / segmentsPerWing
+        const ang = startDeg + (endDeg - startDeg) * t
+        const px = Math.cos(ang) * fenceRadius
+        const pz = Math.sin(ang) * fenceRadius
+        pts.push(new THREE.Vector3(px, 0, pz))
+
+        const isEnd = i === 0 || i === segmentsPerWing
+        const post = new THREE.Mesh(isEnd ? postTallGeo : postGeo, paleStoneMat)
+        post.position.set(px, isEnd ? 0.56 : 0.48, pz)
+        post.rotation.y = -ang
+        post.castShadow = config.shadows
+        post.receiveShadow = true
+        scene.add(post)
+
+        const cap = new THREE.Mesh(postCapGeo, stoneMat)
+        cap.position.set(px, isEnd ? 1.16 : 0.99, pz)
+        cap.rotation.y = -ang
+        cap.castShadow = config.shadows
+        scene.add(cap)
+
+        // Subtle ornamental accent ring on the inner end-post flanking the Torii gate
+        if (isEnd) {
+          const collar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.26, 0.055, 0.26)), trimMat)
+          collar.position.set(px, 0.94, pz)
+          collar.rotation.y = -ang
+          scene.add(collar)
+        }
+      }
+
+      for (let i = 0; i < segmentsPerWing; i++) {
+        const a = pts[i]
+        const b = pts[i + 1]
+        const dx = b.x - a.x
+        const dz = b.z - a.z
+        const segLen = Math.hypot(dx, dz)
+        const midX = (a.x + b.x) * 0.5
+        const midZ = (a.z + b.z) * 0.5
+        const yaw = Math.atan2(dx, dz)
+
+        // Top cap rail & lower base rail
+        const topRail = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.16, 0.1, segLen + 0.04)),
+          stoneMat
+        )
+        topRail.position.set(midX, 0.86, midZ)
+        topRail.rotation.y = yaw
+        topRail.castShadow = config.shadows
+        topRail.receiveShadow = true
+        scene.add(topRail)
+
+        const lowRail = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.2, 0.24, segLen + 0.04)),
+          pathStoneMat
+        )
+        lowRail.position.set(midX, 0.12, midZ)
+        lowRail.rotation.y = yaw
+        lowRail.castShadow = config.shadows
+        lowRail.receiveShadow = true
+        scene.add(lowRail)
+
+        // Subtle decorative cord/tie bar along upper rail gap
+        const tieBar = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.06, 0.05, segLen)),
+          woodRopeMat
+        )
+        tieBar.position.set(midX, 0.66, midZ)
+        tieBar.rotation.y = yaw
+        scene.add(tieBar)
+
+        // Vertical stone balusters via InstancedMesh
+        for (let k = 1; k <= balustersPerSeg; k++) {
+          const frac = k / (balustersPerSeg + 1)
+          dummy.position.set(a.x + dx * frac, 0.525, a.z + dz * frac)
+          dummy.rotation.set(0, yaw, 0)
+          dummy.scale.set(1, 1, 1)
+          dummy.updateMatrix()
+          balusterInst.setMatrixAt(bIdx++, dummy.matrix)
+        }
+      }
+    })
+    balusterInst.instanceMatrix.needsUpdate = true
+    scene.add(balusterInst)
+
+    // 1E. Mossy garden boulders (Niwa-ishi) tucked along inner rim & outer approach
+    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.45, 0))
+    const mossCapGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.42, 0.1, 7))
+    const rockClusters: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number; moss: boolean }> = [
+      // Inner pedestal rim flanks
+      { x: -4.22, y: 0.12, z: 2.38, sx: 1.05, sy: 0.62, sz: 0.88, ry: 0.6, moss: true },
+      { x: -4.68, y: 0.08, z: 1.98, sx: 0.58, sy: 0.42, sz: 0.54, ry: 1.8, moss: false },
+      { x: 4.28, y: 0.13, z: 2.24, sx: 1.12, sy: 0.64, sz: 0.9, ry: -0.9, moss: true },
+      { x: 4.74, y: 0.08, z: 1.78, sx: 0.62, sy: 0.44, sz: 0.56, ry: 0.3, moss: false },
+      // Rear corner grounding boulders outside the Torii arch
+      { x: -3.28, y: 0.11, z: -3.35, sx: 0.95, sy: 0.56, sz: 0.82, ry: 1.1, moss: true },
+      { x: 3.32, y: 0.11, z: -3.38, sx: 1.0, sy: 0.58, sz: 0.84, ry: -1.3, moss: true },
+      // Outer courtyard edge boulders seated on outerFloor (y = -0.45)
+      { x: -6.75, y: -0.22, z: 1.15, sx: 1.65, sy: 0.92, sz: 1.35, ry: 0.5, moss: true },
+      { x: -7.25, y: -0.32, z: 0.25, sx: 0.95, sy: 0.62, sz: 0.88, ry: 2.1, moss: false },
+      { x: 6.82, y: -0.2, z: 0.98, sx: 1.7, sy: 0.96, sz: 1.4, ry: -0.7, moss: true },
+      { x: 7.38, y: -0.31, z: 0.12, sx: 0.98, sy: 0.64, sz: 0.9, ry: 1.4, moss: false },
+      { x: -5.45, y: -0.18, z: -4.75, sx: 1.85, sy: 1.05, sz: 1.5, ry: 0.9, moss: true },
+      { x: 5.58, y: -0.18, z: -4.65, sx: 1.8, sy: 1.02, sz: 1.45, ry: -1.1, moss: true },
+    ]
+    rockClusters.forEach((r) => {
+      const rock = new THREE.Mesh(rockGeo, stoneMat)
+      rock.position.set(r.x, r.y, r.z)
+      rock.scale.set(r.sx, r.sy, r.sz)
+      rock.rotation.set(0.1, r.ry, -0.05)
+      rock.castShadow = config.shadows
+      rock.receiveShadow = true
+      scene.add(rock)
+
+      if (r.moss) {
+        const moss = new THREE.Mesh(mossCapGeo, mossMat)
+        moss.position.set(r.x, r.y + r.sy * 0.34, r.z)
+        moss.scale.set(r.sx * 0.92, 0.8, r.sz * 0.88)
+        moss.rotation.y = r.ry
+        moss.receiveShadow = true
+        scene.add(moss)
+      }
+    })
+
     // Small fixed side stone lanterns for ambiance
     ;[
       { x: -3.8, z: -0.2 },
@@ -915,6 +1191,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       plaqueTex.dispose()
       placeholderTex.dispose()
       videoTex?.dispose()
+      disposables.forEach((d) => d.dispose())
       renderer.dispose()
     }
   }, [isDark, config.useWebGL, config.dpr, config.shadows, config.antialias, config.particleCount, config.enableFog])
