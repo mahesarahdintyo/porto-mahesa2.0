@@ -496,16 +496,58 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       scene.add(ring)
     })
 
-    // Subtle outer ground plane so fog melts seamlessly
-    const outerFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 60),
-      new THREE.MeshStandardMaterial({
-        color: isDark ? 0x1e1626 : 0xeadbc4,
-        roughness: 0.92,
-      })
-    )
+    // Procedural stylized mossy garden ground texture (harmonizes with bamboo/sakura & dark pines)
+    const groundCanvas = document.createElement("canvas")
+    groundCanvas.width = 256
+    groundCanvas.height = 256
+    const gCtx = groundCanvas.getContext("2d")!
+    gCtx.fillStyle = isDark ? "#1f232c" : "#9ab079"
+    gCtx.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 42; i++) {
+      const gx = (i * 73 + 19) % 256
+      const gy = (i * 107 + 41) % 256
+      const gr = 18 + (i % 5) * 9
+      const grad = gCtx.createRadialGradient(gx, gy, 2, gx, gy, gr)
+      if (isDark) {
+        grad.addColorStop(0, i % 2 === 0 ? "rgba(44, 38, 56, 0.34)" : "rgba(22, 28, 34, 0.32)")
+        grad.addColorStop(1, "rgba(31, 35, 44, 0)")
+      } else {
+        grad.addColorStop(0, i % 3 === 0 ? "rgba(182, 198, 134, 0.36)" : "rgba(116, 144, 88, 0.32)")
+        grad.addColorStop(1, "rgba(154, 176, 121, 0)")
+      }
+      gCtx.fillStyle = grad
+      gCtx.beginPath()
+      gCtx.arc(gx, gy, gr, 0, Math.PI * 2)
+      gCtx.fill()
+    }
+    // Tiny subtle fallen petals (Hanami) or ash specks (Yūrei)
+    for (let i = 0; i < 36; i++) {
+      const px = (i * 59 + 13) % 256
+      const py = (i * 89 + 7) % 256
+      gCtx.fillStyle = isDark
+        ? i % 4 === 0 ? "rgba(156, 62, 78, 0.24)" : "rgba(92, 82, 108, 0.22)"
+        : i % 3 === 0 ? "rgba(248, 192, 206, 0.55)" : "rgba(128, 152, 92, 0.35)"
+      gCtx.beginPath()
+      gCtx.ellipse(px, py, isDark ? 1.5 : 2.6, isDark ? 1.2 : 1.5, i * 0.7, 0, Math.PI * 2)
+      gCtx.fill()
+    }
+    const groundTex = new THREE.CanvasTexture(groundCanvas)
+    groundTex.wrapS = THREE.RepeatWrapping
+    groundTex.wrapT = THREE.RepeatWrapping
+    groundTex.repeat.set(9, 9)
+    groundTex.colorSpace = THREE.SRGBColorSpace
+
+    // Subtle outer ground plane matching the surrounding garden trees & fog
+    const outerFloorGeo = new THREE.PlaneGeometry(64, 64)
+    const outerFloorMat = new THREE.MeshStandardMaterial({
+      map: groundTex,
+      roughness: 0.94,
+      metalness: 0.02,
+    })
+    const outerFloor = new THREE.Mesh(outerFloorGeo, outerFloorMat)
     outerFloor.rotation.x = -Math.PI / 2
     outerFloor.position.y = -0.45
+    outerFloor.receiveShadow = true
     scene.add(outerFloor)
 
     // ── Monumental 3D Torii Shrine Gate ──
@@ -987,9 +1029,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       { x: -4.68, y: 0.08, z: 1.98, sx: 0.58, sy: 0.42, sz: 0.54, ry: 1.8, moss: false },
       { x: 4.28, y: 0.13, z: 2.24, sx: 1.12, sy: 0.64, sz: 0.9, ry: -0.9, moss: true },
       { x: 4.74, y: 0.08, z: 1.78, sx: 0.62, sy: 0.44, sz: 0.56, ry: 0.3, moss: false },
-      // Rear corner grounding boulders outside the Torii arch
-      { x: -3.28, y: 0.11, z: -3.35, sx: 0.95, sy: 0.56, sz: 0.82, ry: 1.1, moss: true },
-      { x: 3.32, y: 0.11, z: -3.38, sx: 1.0, sy: 0.58, sz: 0.84, ry: -1.3, moss: true },
+      // Rear corner grounding boulders tucked cleanly INSIDE the curved Tamagaki fence (r ≈ 4.17 < 4.92)
+      { x: -2.85, y: 0.1, z: -3.05, sx: 0.82, sy: 0.5, sz: 0.72, ry: 1.1, moss: true },
+      { x: 2.85, y: 0.1, z: -3.05, sx: 0.82, sy: 0.5, sz: 0.72, ry: -1.3, moss: true },
       // Outer courtyard edge boulders seated on outerFloor (y = -0.45)
       { x: -6.75, y: -0.22, z: 1.15, sx: 1.65, sy: 0.92, sz: 1.35, ry: 0.5, moss: true },
       { x: -7.25, y: -0.32, z: 0.25, sx: 0.95, sy: 0.62, sz: 0.88, ry: 2.1, moss: false },
@@ -2091,7 +2133,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         l.coreMat.color.copy(lanternDormantCol).lerp(lanternAwakeCol, l.litAmount)
         l.coreMat.emissiveIntensity =
           (isDark ? 0.2 : 0.12) + l.litAmount * (isDark ? 2.55 : 1.85) * pulse
-        l.poolMat.opacity = l.litAmount * (isDark ? 0.88 : 0.62) * pulse
+        l.poolMat.opacity = l.litAmount * (isDark ? 0.84 : 0.46) * pulse
         const ringScale = 0.85 + l.litAmount * (0.45 + 0.08 * Math.sin(elapsed * 2.5 + l.phase))
         l.ring.scale.setScalar(ringScale)
         l.ringMat.opacity = 0.06 + l.litAmount * (isDark ? 0.52 : 0.38)
@@ -2229,6 +2271,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       window.removeEventListener("resize", onResize)
       pGeo.dispose()
       pMat.dispose()
+      groundTex.dispose()
+      outerFloorGeo.dispose()
+      outerFloorMat.dispose()
       plaqueTex.dispose()
       placeholderTex.dispose()
       posterTex?.dispose()
