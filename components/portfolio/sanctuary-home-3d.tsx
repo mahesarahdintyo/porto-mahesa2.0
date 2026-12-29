@@ -3450,28 +3450,120 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       }
     })
 
-    // ── Floating 3D Particles scaled by Graphics Preset ──
+    // ── Floating 3D Particles scaled by Graphics Preset (tumbling Sakura petals / glowing embers) ──
     const pCount = config.particleCount
+    const pCanvas = document.createElement("canvas")
+    pCanvas.width = 64
+    pCanvas.height = 64
+    const ptCtx = pCanvas.getContext("2d")!
+    ptCtx.clearRect(0, 0, 64, 64)
+    if (isDark) {
+      // Soft radiant crimson-orange ember sprite (replaces hard square pixels)
+      const eg = ptCtx.createRadialGradient(32, 32, 2, 32, 32, 28)
+      eg.addColorStop(0.0, "rgba(255, 240, 210, 1)")
+      eg.addColorStop(0.28, "rgba(255, 92, 72, 0.92)")
+      eg.addColorStop(0.62, "rgba(190, 28, 36, 0.4)")
+      eg.addColorStop(1.0, "rgba(120, 12, 20, 0)")
+      ptCtx.fillStyle = eg
+      ptCtx.fillRect(0, 0, 64, 64)
+    } else {
+      // Delicate notched heart-shaped Sakura petal (white base → blush pink tip)
+      const pg = ptCtx.createLinearGradient(32, 6, 32, 58)
+      pg.addColorStop(0.0, "#fff6f9")
+      pg.addColorStop(0.45, "#f9bfd1")
+      pg.addColorStop(1.0, "#ea86a6")
+      ptCtx.fillStyle = pg
+      ptCtx.beginPath()
+      ptCtx.moveTo(32, 58)
+      ptCtx.bezierCurveTo(6, 44, 6, 16, 22, 10)
+      ptCtx.quadraticCurveTo(28, 8, 32, 18)
+      ptCtx.quadraticCurveTo(36, 8, 42, 10)
+      ptCtx.bezierCurveTo(58, 16, 58, 44, 32, 58)
+      ptCtx.closePath()
+      ptCtx.fill()
+    }
+    const pTex = new THREE.CanvasTexture(pCanvas)
+    pTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(pTex)
+
+    const pGeo = new THREE.BufferGeometry()
     const positions = new Float32Array(pCount * 3)
     const speeds = new Float32Array(pCount)
+    const pData: Array<{
+      x: number
+      y: number
+      z: number
+      rx: number
+      ry: number
+      rz: number
+      vrx: number
+      vry: number
+      scale: number
+      phase: number
+    }> = []
     for (let i = 0; i < pCount; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 12
-      positions[i * 3 + 1] = Math.random() * 6
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 10
-      speeds[i] = 0.004 + Math.random() * 0.009
+      const px = (Math.random() - 0.5) * 18
+      const py = Math.random() * 6.5
+      const pz = (Math.random() - 0.5) * 16
+      positions[i * 3] = px
+      positions[i * 3 + 1] = py
+      positions[i * 3 + 2] = pz
+      speeds[i] = 0.005 + Math.random() * 0.009
+      pData.push({
+        x: px,
+        y: py,
+        z: pz,
+        rx: Math.random() * Math.PI * 2,
+        ry: Math.random() * Math.PI * 2,
+        rz: Math.random() * Math.PI * 2,
+        vrx: (Math.random() - 0.5) * 0.04,
+        vry: (Math.random() - 0.5) * 0.035,
+        scale: 0.72 + Math.random() * 0.68,
+        phase: Math.random() * Math.PI * 2,
+      })
     }
-    const pGeo = new THREE.BufferGeometry()
     pGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3))
     const pMat = new THREE.PointsMaterial({
-      color: isDark ? 0xef4444 : 0xf3c65e,
-      size: isDark ? 0.11 : 0.12,
+      map: pTex,
+      size: isDark ? 0.28 : 0.24,
       transparent: true,
-      opacity: isDark ? 0.85 : 0.78,
+      opacity: isDark ? 0.92 : 0.88,
       depthWrite: false,
       blending: isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
     })
-    const points = new THREE.Points(pGeo, pMat)
-    scene.add(points)
+
+    // Hanami uses true 3D tumbling instanced petal planes; Yūrei uses glowing additive ember points
+    let petalInst: THREE.InstancedMesh | null = null
+    if (!isDark) {
+      const petalPlaneGeo = trackGeo(new THREE.PlaneGeometry(0.18, 0.18))
+      const petalPlaneMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          map: pTex,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          color: 0xffffff,
+        })
+      )
+      petalInst = new THREE.InstancedMesh(petalPlaneGeo, petalPlaneMat, pCount)
+      const pTints = [0xffffff, 0xffeef4, 0xfcd5e3, 0xfff8fa]
+      pData.forEach((pd, i) => {
+        instDummy.position.set(pd.x, pd.y, pd.z)
+        instDummy.rotation.set(pd.rx, pd.ry, pd.rz)
+        instDummy.scale.setScalar(pd.scale)
+        instDummy.updateMatrix()
+        petalInst!.setMatrixAt(i, instDummy.matrix)
+        instColor.setHex(pTints[i % pTints.length])
+        petalInst!.setColorAt(i, instColor)
+      })
+      petalInst.instanceMatrix.needsUpdate = true
+      if (petalInst.instanceColor) petalInst.instanceColor.needsUpdate = true
+      scene.add(petalInst)
+    } else {
+      const points = new THREE.Points(pGeo, pMat)
+      scene.add(points)
+    }
 
     // ── Click-to-Move Ground Target Ripple Ring (Ala RPG point-and-click feedback) ──
     const clickRippleMat = trackMat(
@@ -4105,16 +4197,38 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       }
       ffAttr.needsUpdate = true
 
-      // Animate floating particles
-      const attr = pGeo.getAttribute("position") as THREE.BufferAttribute
-      for (let i = 0; i < pCount; i++) {
-        let py = attr.getY(i) + speeds[i]
-        const px = attr.getX(i) + Math.sin(elapsed * 0.7 + i) * 0.004
-        if (py > 6.2) py = 0.05
-        attr.setY(i, py)
-        attr.setX(i, px)
+      // Animate floating particles (tumbling falling sakura petals / rising glowing embers)
+      if (petalInst) {
+        for (let i = 0; i < pCount; i++) {
+          const pd = pData[i]
+          pd.y -= speeds[i] * 0.95
+          pd.x += Math.sin(elapsed * 0.85 + pd.phase) * 0.011 + 0.004
+          pd.z += Math.cos(elapsed * 0.72 + pd.phase) * 0.006
+          pd.rx += pd.vrx
+          pd.ry += pd.vry
+          if (pd.y < -0.25) {
+            pd.y = 6.6
+            pd.x = (i * 7.3) % 18 - 9
+          }
+          if (pd.x > 9.5) pd.x = -9.5
+          instDummy.position.set(pd.x, pd.y, pd.z)
+          instDummy.rotation.set(pd.rx, pd.ry, pd.rz)
+          instDummy.scale.setScalar(pd.scale)
+          instDummy.updateMatrix()
+          petalInst.setMatrixAt(i, instDummy.matrix)
+        }
+        petalInst.instanceMatrix.needsUpdate = true
+      } else {
+        const attr = pGeo.getAttribute("position") as THREE.BufferAttribute
+        for (let i = 0; i < pCount; i++) {
+          let py = attr.getY(i) + speeds[i] * 0.9
+          const px = attr.getX(i) + Math.sin(elapsed * 0.8 + i) * 0.006
+          if (py > 6.5) py = -0.15
+          attr.setY(i, py)
+          attr.setX(i, px)
+        }
+        attr.needsUpdate = true
       }
-      attr.needsUpdate = true
 
       renderer.render(scene, camera)
     }
