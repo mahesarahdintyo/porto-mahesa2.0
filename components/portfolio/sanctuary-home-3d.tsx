@@ -1430,11 +1430,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const isReservedCorridor = (x: number, z: number) => {
       // Keep main front camera view to Torii wide open
       if (Math.abs(x) < 4.4 && z > 4.2 && z < 21.0) return true
-      // Keep direct sightline to golden sun / blood moon cleanly framed
-      if (Math.abs(x) < 5.0 && z < -8.0) return true
-      // Reserve front-right Sandō path & Chōzubachi clearing for Tahap B quest!
-      if (x > 0.6 && x < 10.2 && z > 6.8 && z < 13.0) return true
+      // Keep direct sightline to golden sun / blood moon & rear distant Torii cleanly framed
+      if (Math.abs(x) < 5.2 && z < -8.0) return true
+      // Reserve front-right Sandō path, Chōzubachi clearing & secondary mini Torii!
+      if (x > 0.6 && x < 10.6 && z > 6.8 && z < 13.0) return true
       if (Math.hypot(x - 8.2, z - 9.8) < 3.6) return true
+      // Reserve the two outer reflective mini-ponds (Tahap C)
+      if (Math.hypot(x + 8.9, z - 6.2) < 3.55) return true
+      if (Math.hypot(x - 9.8, z - 3.2) < 3.35) return true
       return false
     }
 
@@ -2500,6 +2503,289 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
     scoopWaterRef.current = triggerScoop
 
+    // ── Tahap C: Secondary Torii Gates, Reflective Mini-Ponds, Chōchin Lanterns & Fireflies/Onibi ──
+    const pondRippleRings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }> = []
+    const swayingChochin: Array<{ obj: THREE.Group; phase: number }> = []
+
+    // C1. Helper to build a lightweight secondary Torii gate (shares lacquerMat / trimMat / stoneMat)
+    const buildSecondaryTorii = (x: number, y: number, z: number, rotY: number, scale: number) => {
+      const g = new THREE.Group()
+      g.position.set(x, y, z)
+      g.rotation.y = rotY
+      g.scale.setScalar(scale)
+
+      const sBaseGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.28, 0.42))
+      const sPillarGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.17, 2.85, 10))
+      ;[-1.4, 1.4].forEach((px) => {
+        const b = new THREE.Mesh(sBaseGeo, stoneMat)
+        b.position.set(px, 0.14, 0)
+        b.receiveShadow = true
+        g.add(b)
+        const p = new THREE.Mesh(sPillarGeo, lacquerMat)
+        p.position.set(px, 1.64, 0)
+        p.castShadow = config.shadows
+        g.add(p)
+      })
+      const n = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.85, 0.18, 0.16)), lacquerMat)
+      n.position.set(0, 2.52, 0)
+      g.add(n)
+      const sh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 0.18, 0.28)), lacquerMat)
+      sh.position.set(0, 3.06, 0)
+      g.add(sh)
+      const ka = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.6, 0.14, 0.36)), trimMat)
+      ka.position.set(0, 3.22, 0)
+      g.add(ka)
+      const st = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.42, 0.14)), stoneMat)
+      st.position.set(0, 2.79, 0)
+      g.add(st)
+
+      scene.add(g)
+    }
+
+    // Mini purification Torii over the branching front-right Sandō path leading to Chōzubachi
+    buildSecondaryTorii(4.78, -0.45, 10.12, Math.PI / 2, 0.88)
+    // Distant rear Torii framing the golden Sun / Blood Moon horizon vista
+    buildSecondaryTorii(0, -0.45, -13.2, 0, 1.28)
+    // Extended front avenue Torii visible when orbiting 360° or looking back in Walk mode
+    buildSecondaryTorii(0, -0.45, 13.8, 0, 0.96)
+
+    // Extended rear & front stepping pavers leading to the secondary Torii gates
+    ;[
+      { x: 0.0, z: -7.65, sx: 1.22, sz: 0.78, ry: 0.08 },
+      { x: -0.16, z: -9.1, sx: 1.28, sz: 0.78, ry: -0.12 },
+      { x: 0.14, z: -10.55, sx: 1.26, sz: 0.8, ry: 0.1 },
+      { x: -0.05, z: -12.0, sx: 1.38, sz: 0.82, ry: -0.04 },
+      { x: 0.05, z: 11.15, sx: 1.28, sz: 0.8, ry: 0.06 },
+      { x: -0.12, z: 12.45, sx: 1.34, sz: 0.82, ry: -0.1 },
+    ].forEach((p) => {
+      const stone = new THREE.Mesh(branchPaverGeo, pathStoneMat)
+      stone.position.set(p.x, -0.43, p.z)
+      stone.scale.set(p.sx, 1, p.sz)
+      stone.rotation.y = p.ry
+      stone.receiveShadow = true
+      scene.add(stone)
+    })
+
+    // C2. Two shallow reflective mini-ponds flanking the outer meadow (lily pads or crimson mirror)
+    const pondWaterMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x421426 : 0x5ca8bd,
+        emissive: isDark ? 0x591224 : 0x1b5c70,
+        emissiveIntensity: isDark ? 0.36 : 0.2,
+        roughness: 0.08,
+        metalness: 0.65,
+        transparent: true,
+        opacity: isDark ? 0.88 : 0.82,
+      })
+    )
+    const pondRimMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x3b3144 : 0x8a8275,
+        roughness: 0.9,
+      })
+    )
+    const lilyMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x4f7d47, roughness: 0.82 })
+    )
+    const lotusMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfad4e0,
+        emissive: 0xe67e9d,
+        emissiveIntensity: 0.22,
+        roughness: 0.65,
+      })
+    )
+    const pondWaterGeo = trackGeo(new THREE.CircleGeometry(1, 24))
+    const pondRippleGeo = trackGeo(new THREE.RingGeometry(0.16, 0.24, 24))
+    const lilyGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.025, 10, 1, false, 0, Math.PI * 1.82))
+    const lotusGeo = trackGeo(new THREE.OctahedronGeometry(0.11, 0))
+
+    ;[
+      { x: -8.9, z: 6.2, rx: 2.6, rz: 1.95, ry: 0.28 },
+      { x: 9.8, z: 3.2, rx: 2.4, rz: 1.82, ry: -0.34 },
+    ].forEach((pd, pIdx) => {
+      const pg = new THREE.Group()
+      pg.position.set(pd.x, -0.435, pd.z)
+      pg.rotation.y = pd.ry
+
+      // Shallow recessed mirror water oval
+      const water = new THREE.Mesh(pondWaterGeo, pondWaterMat)
+      water.rotation.x = -Math.PI / 2
+      water.scale.set(pd.rx, pd.rz, 1)
+      water.position.y = 0.015
+      water.receiveShadow = true
+      pg.add(water)
+
+      // Natural stone rim pebbles around the pond perimeter
+      const rimCount = 12
+      for (let i = 0; i < rimCount; i++) {
+        const ang = (i / rimCount) * Math.PI * 2 + pIdx * 0.4
+        const rScale = 0.42 + seededRand(pIdx * 31 + i * 7) * 0.34
+        const rx = Math.cos(ang) * (pd.rx + 0.08)
+        const rz = Math.sin(ang) * (pd.rz + 0.08)
+        const pebble = new THREE.Mesh(rockGeo, pondRimMat)
+        pebble.position.set(rx, 0.08, rz)
+        pebble.scale.set(rScale * 1.15, rScale * 0.48, rScale * 0.92)
+        pebble.rotation.y = ang
+        pebble.receiveShadow = true
+        pg.add(pebble)
+      }
+
+      // Hanami: floating lily pads & soft pink lotus buds
+      if (!isDark) {
+        const pads = [
+          { x: -0.75, z: -0.35, s: 1.0, lotus: true },
+          { x: 0.82, z: 0.42, s: 0.86, lotus: false },
+          { x: 0.12, z: -0.68, s: 0.78, lotus: true },
+          { x: -0.3, z: 0.58, s: 0.92, lotus: false },
+        ]
+        pads.forEach((lp, li) => {
+          const pad = new THREE.Mesh(lilyGeo, lilyMat)
+          pad.position.set(lp.x, 0.028, lp.z)
+          pad.scale.setScalar(lp.s)
+          pad.rotation.y = li * 1.4
+          pg.add(pad)
+          if (lp.lotus) {
+            const bud = new THREE.Mesh(lotusGeo, lotusMat)
+            bud.position.set(lp.x, 0.09, lp.z)
+            bud.scale.set(1.0, 0.75, 1.0)
+            pg.add(bud)
+          }
+        })
+      }
+
+      // Expanding animated surface ripple ring
+      const rMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: isDark ? 0xff5a6a : 0xdff8ff,
+          transparent: true,
+          opacity: 0.4,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+      const rMesh = new THREE.Mesh(pondRippleGeo, rMat)
+      rMesh.rotation.x = -Math.PI / 2
+      rMesh.position.set(pIdx === 0 ? 0.3 : -0.35, 0.032, 0.1)
+      pg.add(rMesh)
+      pondRippleRings.push({ mesh: rMesh, mat: rMat, phase: pIdx * 0.5 })
+
+      scene.add(pg)
+    })
+
+    // C3. Festival Chōchin paper lanterns swaying gently along the front-right Sandō path
+    const chochinPoleGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.07, 2.35, 6))
+    const chochinArmGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.035, 0.58, 6))
+    const chochinBodyGeo = trackGeo(new THREE.SphereGeometry(0.22, 12, 10))
+    const chochinCapGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.055, 10))
+    const chochinMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xff5252 : 0xffeed0,
+        emissive: isDark ? 0xdc2626 : 0xf59e0b,
+        emissiveIntensity: isDark ? 1.75 : 1.05,
+        roughness: 0.42,
+      })
+    )
+    const chochinDarkCapMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: isDark ? 0x1d131a : 0x3b2a22, roughness: 0.85 })
+    )
+
+    ;[
+      { x: 2.35, z: 8.85, armDir: 1 },
+      { x: 2.35, z: 11.25, armDir: -1 },
+      { x: 7.15, z: 7.95, armDir: 1 },
+      { x: 9.25, z: 11.55, armDir: -1 },
+    ].forEach((ch, ci) => {
+      const stand = new THREE.Group()
+      stand.position.set(ch.x, -0.45, ch.z)
+
+      const pole = new THREE.Mesh(chochinPoleGeo, woodRopeMat)
+      pole.position.y = 1.175
+      pole.castShadow = config.shadows
+      stand.add(pole)
+
+      const arm = new THREE.Mesh(chochinArmGeo, woodRopeMat)
+      arm.rotation.x = Math.PI / 2
+      arm.position.set(0, 2.22, ch.armDir * 0.25)
+      stand.add(arm)
+
+      const pivot = new THREE.Group()
+      pivot.position.set(0, 2.2, ch.armDir * 0.48)
+
+      const cord = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6)), trimMat)
+      cord.position.y = -0.12
+      pivot.add(cord)
+
+      const body = new THREE.Mesh(chochinBodyGeo, chochinMat)
+      body.scale.set(0.86, 1.18, 0.86)
+      body.position.y = -0.44
+      pivot.add(body)
+
+      const topCap = new THREE.Mesh(chochinCapGeo, chochinDarkCapMat)
+      topCap.position.y = -0.2
+      pivot.add(topCap)
+      const botCap = new THREE.Mesh(chochinCapGeo, chochinDarkCapMat)
+      botCap.position.y = -0.68
+      pivot.add(botCap)
+
+      stand.add(pivot)
+      scene.add(stand)
+      swayingChochin.push({ obj: pivot, phase: ci * 1.25 })
+    })
+
+    // C4. Outer Forest Fireflies (Hanami) / Wandering Crimson Onibi Wisps (Yūrei) — 1 draw call!
+    const ffCount = config.shadows ? 28 : 16
+    const ffCanvas = document.createElement("canvas")
+    ffCanvas.width = 32
+    ffCanvas.height = 32
+    const ffCtx = ffCanvas.getContext("2d")!
+    const ffGrad = ffCtx.createRadialGradient(16, 16, 1, 16, 16, 15)
+    if (isDark) {
+      ffGrad.addColorStop(0.0, "rgba(255, 220, 220, 1)")
+      ffGrad.addColorStop(0.35, "rgba(255, 68, 68, 0.85)")
+      ffGrad.addColorStop(1.0, "rgba(185, 28, 28, 0)")
+    } else {
+      ffGrad.addColorStop(0.0, "rgba(255, 255, 232, 1)")
+      ffGrad.addColorStop(0.35, "rgba(252, 224, 96, 0.82)")
+      ffGrad.addColorStop(1.0, "rgba(245, 178, 56, 0)")
+    }
+    ffCtx.fillStyle = ffGrad
+    ffCtx.fillRect(0, 0, 32, 32)
+    const ffTex = new THREE.CanvasTexture(ffCanvas)
+    disposables.push(ffTex)
+
+    const ffPositions = new Float32Array(ffCount * 3)
+    const ffMeta: Array<{ rad: number; ang: number; baseY: number; speed: number; phase: number }> = []
+    for (let i = 0; i < ffCount; i++) {
+      const ang = seededRand(i * 101 + 3) * Math.PI * 2
+      const rad = 6.8 + seededRand(i * 107 + 7) * 11.4
+      const baseY = 0.25 + seededRand(i * 113 + 11) * 2.9
+      ffMeta.push({
+        rad,
+        ang,
+        baseY,
+        speed: 0.08 + seededRand(i * 127) * 0.16,
+        phase: seededRand(i * 131) * Math.PI * 2,
+      })
+      ffPositions[i * 3] = Math.cos(ang) * rad
+      ffPositions[i * 3 + 1] = baseY
+      ffPositions[i * 3 + 2] = Math.sin(ang) * rad
+    }
+    const ffGeo = trackGeo(new THREE.BufferGeometry())
+    ffGeo.setAttribute("position", new THREE.BufferAttribute(ffPositions, 3))
+    const ffMat = trackMat(
+      new THREE.PointsMaterial({
+        map: ffTex,
+        size: isDark ? 0.56 : 0.44,
+        transparent: true,
+        opacity: isDark ? 0.92 : 0.82,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const fireflyPoints = new THREE.Points(ffGeo, ffMat)
+    scene.add(fireflyPoints)
+
     // Small fixed side stone lanterns for ambiance
     ;[
       { x: -3.8, z: -0.2 },
@@ -3159,6 +3445,33 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const celestialPulse = 1 + Math.sin(elapsed * 0.65) * 0.018
       celestialHalo.scale.set(celestialPulse, celestialPulse, 1)
       cloudRing.rotation.y += 0.00045
+
+      // Animate mini-pond water ripples, swaying Chōchin lanterns & weaving Fireflies / Onibi
+      for (let i = 0; i < pondRippleRings.length; i++) {
+        const pr = pondRippleRings[i]
+        const cyc = (elapsed * 0.36 + pr.phase) % 1
+        const ease = 1 - Math.pow(1 - cyc, 2)
+        pr.mesh.scale.setScalar(0.5 + ease * 4.4)
+        pr.mat.opacity = (1 - cyc) * (isDark ? 0.46 : 0.38)
+      }
+      for (let i = 0; i < swayingChochin.length; i++) {
+        const ch = swayingChochin[i]
+        ch.obj.rotation.z = Math.sin(elapsed * 1.45 + ch.phase) * 0.075
+        ch.obj.rotation.x = Math.cos(elapsed * 1.1 + ch.phase) * 0.045
+      }
+      const ffAttr = ffGeo.getAttribute("position") as THREE.BufferAttribute
+      for (let i = 0; i < ffCount; i++) {
+        const fm = ffMeta[i]
+        const a = fm.ang + elapsed * fm.speed * 0.35
+        const wobbleR = fm.rad + Math.sin(elapsed * 0.9 + fm.phase) * 0.85
+        ffAttr.setXYZ(
+          i,
+          Math.cos(a) * wobbleR,
+          fm.baseY + Math.sin(elapsed * 1.4 + fm.phase) * 0.42,
+          Math.sin(a) * wobbleR
+        )
+      }
+      ffAttr.needsUpdate = true
 
       // Animate floating particles
       const attr = pGeo.getAttribute("position") as THREE.BufferAttribute
