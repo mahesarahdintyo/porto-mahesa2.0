@@ -216,13 +216,19 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [bellRings, setBellRings] = useState(0)
   const [litLanternCount, setLitLanternCount] = useState(0)
   const [followOrb, setFollowOrb] = useState(false)
+  const [nearBasin, setNearBasin] = useState(false)
+  const [waterLeft, setWaterLeft] = useState(3)
+  const [basinDraining, setBasinDraining] = useState(false)
   const [orbHint, setOrbHint] = useState<string | null>(null)
-  const playIntroRef = useRef<() => void>(() => {})
+  const playIntroRef = useRef<(() => void)>(() => {})
+  const scoopWaterRef = useRef<(() => void)>(() => {})
+  const onWarpRef = useRef(onWarp)
   const followOrbRef = useRef(false)
   const cutsceneActiveRef = useRef(false)
   const toggleFollowOrbRef = useRef<(() => void)>(() => {})
   followOrbRef.current = followOrb
   cutsceneActiveRef.current = isIntroPlaying
+  onWarpRef.current = onWarp
 
   const activeVideoSrc = customVideoUrl || (isDark ? HOME_VIDEO_SOURCES.yurei : HOME_VIDEO_SOURCES.hanami)
   const activePosterSrc = customVideoUrl ? null : HOME_VIDEO_POSTERS[isDark ? "yurei" : "hanami"]
@@ -245,6 +251,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setVideoTime(0)
     setVideoMuted(true)
     setLitLanternCount(0)
+    setWaterLeft(3)
+    setNearBasin(false)
+    setBasinDraining(false)
     videoFrameDirtyRef.current = true
     posterSeekedRef.current = false
     videoReadyRef.current = false
@@ -1376,6 +1385,295 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       })
     }
 
+    // ── Tahap A: 360° Mid-Ground Instanced Forest, Shrubs & Wildflowers (Sakura / Higanbana) ──
+    const seededRand = (seed: number) => {
+      const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123
+      return s - Math.floor(s)
+    }
+    const isReservedCorridor = (x: number, z: number) => {
+      // Keep main front camera view to Torii wide open
+      if (Math.abs(x) < 4.4 && z > 4.2 && z < 21.0) return true
+      // Keep direct sightline to golden sun / blood moon cleanly framed
+      if (Math.abs(x) < 5.0 && z < -8.0) return true
+      // Reserve front-right Sandō path & Chōzubachi clearing for Tahap B quest!
+      if (x > 0.6 && x < 10.2 && z > 6.8 && z < 13.0) return true
+      if (Math.hypot(x - 8.2, z - 9.8) < 3.6) return true
+      return false
+    }
+
+    const forestTreeCoords: Array<{ x: number; z: number; scale: number; rotY: number }> = []
+    const treeTargetCount = config.shadows ? 28 : 18
+    for (let i = 0; i < 140 && forestTreeCoords.length < treeTargetCount; i++) {
+      const ang = (i / 48) * Math.PI * 2 + seededRand(i * 3 + 1) * 0.45
+      const rad = 10.6 + seededRand(i * 7 + 5) * 12.2
+      const tx = Math.cos(ang) * rad
+      const tz = Math.sin(ang) * rad
+      if (isReservedCorridor(tx, tz)) continue
+      // Avoid crowding existing inner trees or other placed forest trees
+      if (forestTreeCoords.some((c) => Math.hypot(c.x - tx, c.z - tz) < 2.8)) continue
+      forestTreeCoords.push({
+        x: tx,
+        z: tz,
+        scale: 0.78 + seededRand(i * 11 + 2) * 0.58,
+        rotY: seededRand(i * 13 + 4) * Math.PI * 2,
+      })
+    }
+
+    const instDummy = new THREE.Object3D()
+    const instColor = new THREE.Color()
+
+    if (forestTreeCoords.length > 0) {
+      if (!isDark) {
+        // Hanami: Instanced Sakura forest ring (3 draw calls total)
+        const fTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.27, 3.1, 6))
+        const fTrunkMat = trackMat(
+          new THREE.MeshStandardMaterial({ color: 0x5c4338, roughness: 0.94, metalness: 0.02 })
+        )
+        const fTrunkInst = new THREE.InstancedMesh(fTrunkGeo, fTrunkMat, forestTreeCoords.length)
+        fTrunkInst.castShadow = false
+        fTrunkInst.receiveShadow = true
+
+        const fPuffGeo = trackGeo(new THREE.IcosahedronGeometry(1.1, 1))
+        const fPuffMat = trackMat(
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 })
+        )
+        const fMainPuff = new THREE.InstancedMesh(fPuffGeo, fPuffMat, forestTreeCoords.length)
+        const fTopPuff = new THREE.InstancedMesh(fPuffGeo, fPuffMat, forestTreeCoords.length)
+        const sakuraPalette = [0xfde2e8, 0xf5a9bc, 0xee8ca9, 0xf9cbd8]
+
+        forestTreeCoords.forEach((tc, idx) => {
+          instDummy.position.set(tc.x, -0.45 + 1.5 * tc.scale, tc.z)
+          instDummy.rotation.set(0, tc.rotY, (seededRand(idx * 5) - 0.5) * 0.14)
+          instDummy.scale.set(tc.scale, tc.scale, tc.scale)
+          instDummy.updateMatrix()
+          fTrunkInst.setMatrixAt(idx, instDummy.matrix)
+
+          // Wide mid canopy
+          instDummy.position.set(tc.x, -0.45 + 3.15 * tc.scale, tc.z)
+          instDummy.rotation.set(0.1, tc.rotY, 0.08)
+          instDummy.scale.set(tc.scale * 1.48, tc.scale * 0.82, tc.scale * 1.38)
+          instDummy.updateMatrix()
+          fMainPuff.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(sakuraPalette[idx % sakuraPalette.length])
+          fMainPuff.setColorAt(idx, instColor)
+
+          // Offset upper blossom cluster for lush silhouette
+          const ox = Math.cos(tc.rotY) * 0.55 * tc.scale
+          const oz = Math.sin(tc.rotY) * 0.55 * tc.scale
+          instDummy.position.set(tc.x + ox, -0.45 + 3.9 * tc.scale, tc.z + oz)
+          instDummy.rotation.set(-0.08, tc.rotY + 1.2, -0.05)
+          instDummy.scale.set(tc.scale * 1.02, tc.scale * 0.66, tc.scale * 0.96)
+          instDummy.updateMatrix()
+          fTopPuff.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(sakuraPalette[(idx + 2) % sakuraPalette.length])
+          fTopPuff.setColorAt(idx, instColor)
+        })
+        fTrunkInst.instanceMatrix.needsUpdate = true
+        fMainPuff.instanceMatrix.needsUpdate = true
+        fTopPuff.instanceMatrix.needsUpdate = true
+        if (fMainPuff.instanceColor) fMainPuff.instanceColor.needsUpdate = true
+        if (fTopPuff.instanceColor) fTopPuff.instanceColor.needsUpdate = true
+        scene.add(fTrunkInst, fMainPuff, fTopPuff)
+
+        // Outer bamboo clusters along left/right flanks (1 draw call!)
+        const extraBambooCount = config.shadows ? 42 : 24
+        const bGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 1, 5))
+        const bMat = trackMat(
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02 })
+        )
+        const bInst = new THREE.InstancedMesh(bGeo, bMat, extraBambooCount)
+        const bambooShades = [0x58824e, 0x6b9459, 0x4c7344]
+        let placedB = 0
+        for (let i = 0; i < 120 && placedB < extraBambooCount; i++) {
+          // Focus on left & right wings to frame the sanctuary like a bamboo corridor
+          const side = i % 2 === 0 ? -1 : 1
+          const bx = side * (9.2 + seededRand(i * 17 + 3) * 10.5)
+          const bz = -11.5 + seededRand(i * 19 + 9) * 20.5
+          if (isReservedCorridor(bx, bz)) continue
+          const bh = 3.2 + seededRand(i * 23 + 1) * 2.8
+          instDummy.position.set(bx, -0.45 + bh * 0.5, bz)
+          instDummy.rotation.set(
+            (seededRand(i * 3) - 0.5) * 0.09,
+            seededRand(i * 4) * Math.PI,
+            (seededRand(i * 6) - 0.5) * 0.1
+          )
+          instDummy.scale.set(1, bh, 1)
+          instDummy.updateMatrix()
+          bInst.setMatrixAt(placedB, instDummy.matrix)
+          instColor.setHex(bambooShades[placedB % bambooShades.length])
+          bInst.setColorAt(placedB, instColor)
+          placedB++
+        }
+        bInst.count = placedB
+        bInst.instanceMatrix.needsUpdate = true
+        if (bInst.instanceColor) bInst.instanceColor.needsUpdate = true
+        scene.add(bInst)
+      } else {
+        // Yūrei: Instanced brooding dark shrine pines (3 draw calls total)
+        const fTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.25, 3.4, 5))
+        const fTrunkMat = trackMat(
+          new THREE.MeshStandardMaterial({ color: 0x3b2c42, roughness: 0.92, metalness: 0.05 })
+        )
+        const fTrunkInst = new THREE.InstancedMesh(fTrunkGeo, fTrunkMat, forestTreeCoords.length)
+
+        const fConeGeo = trackGeo(new THREE.ConeGeometry(1.38, 2.1, 6))
+        const fConeMat = trackMat(
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04 })
+        )
+        const fLowerCone = new THREE.InstancedMesh(fConeGeo, fConeMat, forestTreeCoords.length)
+        const fUpperCone = new THREE.InstancedMesh(fConeGeo, fConeMat, forestTreeCoords.length)
+        const pinePalette = [0x2a1d36, 0x3b1f33, 0x262038, 0x4c2135]
+
+        forestTreeCoords.forEach((tc, idx) => {
+          instDummy.position.set(tc.x, -0.45 + 1.65 * tc.scale, tc.z)
+          instDummy.rotation.set(0, tc.rotY, (seededRand(idx * 9) - 0.5) * 0.16)
+          instDummy.scale.set(tc.scale, tc.scale * 1.05, tc.scale)
+          instDummy.updateMatrix()
+          fTrunkInst.setMatrixAt(idx, instDummy.matrix)
+
+          instDummy.position.set(tc.x, -0.45 + 3.15 * tc.scale, tc.z)
+          instDummy.rotation.set(0, tc.rotY, 0)
+          instDummy.scale.set(tc.scale * 1.15, tc.scale * 1.02, tc.scale * 1.15)
+          instDummy.updateMatrix()
+          fLowerCone.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(pinePalette[idx % pinePalette.length])
+          fLowerCone.setColorAt(idx, instColor)
+
+          instDummy.position.set(tc.x, -0.45 + 4.35 * tc.scale, tc.z)
+          instDummy.rotation.set(0, tc.rotY + 0.5, 0)
+          instDummy.scale.set(tc.scale * 0.78, tc.scale * 0.88, tc.scale * 0.78)
+          instDummy.updateMatrix()
+          fUpperCone.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(pinePalette[(idx + 1) % pinePalette.length])
+          fUpperCone.setColorAt(idx, instColor)
+        })
+        fTrunkInst.instanceMatrix.needsUpdate = true
+        fLowerCone.instanceMatrix.needsUpdate = true
+        fUpperCone.instanceMatrix.needsUpdate = true
+        if (fLowerCone.instanceColor) fLowerCone.instanceColor.needsUpdate = true
+        if (fUpperCone.instanceColor) fUpperCone.instanceColor.needsUpdate = true
+        scene.add(fTrunkInst, fLowerCone, fUpperCone)
+      }
+    }
+
+    // Instanced low-poly garden shrubs & azaleas circling pedestal flanks & forest floor
+    const shrubCount = config.shadows ? 34 : 22
+    const shrubGeo = trackGeo(new THREE.DodecahedronGeometry(0.55, 0))
+    const shrubMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.02 })
+    )
+    const shrubInst = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount)
+    const shrubPalette = isDark
+      ? [0x292336, 0x382034, 0x242a34]
+      : [0x61874e, 0x749c5e, 0x557845, 0xd88fa4]
+    let placedShrubs = 0
+    for (let i = 0; i < 120 && placedShrubs < shrubCount; i++) {
+      const ang = (i / 36) * Math.PI * 2 + seededRand(i * 29) * 0.35
+      const rad = 7.9 + seededRand(i * 31 + 2) * 11.2
+      const sx = Math.cos(ang) * rad
+      const sz = Math.sin(ang) * rad
+      if (isReservedCorridor(sx, sz)) continue
+      const sc = 0.68 + seededRand(i * 37) * 0.72
+      instDummy.position.set(sx, -0.45 + 0.24 * sc, sz)
+      instDummy.rotation.set(0.1, seededRand(i * 41) * Math.PI, 0)
+      instDummy.scale.set(sc * 1.25, sc * 0.66, sc * 1.15)
+      instDummy.updateMatrix()
+      shrubInst.setMatrixAt(placedShrubs, instDummy.matrix)
+      // Mix subtle pink azalea bushes only ~20% of the time in Hanami
+      const cIdx = !isDark && seededRand(i * 43) < 0.22 ? 3 : placedShrubs % 3
+      instColor.setHex(shrubPalette[cIdx])
+      shrubInst.setColorAt(placedShrubs, instColor)
+      placedShrubs++
+    }
+    shrubInst.count = placedShrubs
+    shrubInst.instanceMatrix.needsUpdate = true
+    if (shrubInst.instanceColor) shrubInst.instanceColor.needsUpdate = true
+    scene.add(shrubInst)
+
+    // Instanced grass tufts & wildflowers (Hanami sakura petals / Yūrei glowing Higanbana spider-lilies!)
+    const tuftCount = config.shadows ? 90 : 52
+    const tuftGeo = trackGeo(new THREE.ConeGeometry(0.12, 0.34, 4))
+    const tuftMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x353042 : 0x6f9454,
+        roughness: 0.9,
+      })
+    )
+    const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount)
+    const flowerCount = config.shadows ? 68 : 38
+    const flowerGeo = trackGeo(new THREE.OctahedronGeometry(isDark ? 0.13 : 0.11, 0))
+    const flowerMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xff4048 : 0xffffff,
+        emissive: isDark ? 0xdc2626 : 0xf4a8b8,
+        emissiveIntensity: isDark ? 1.1 : 0.18,
+        roughness: 0.6,
+      })
+    )
+    const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount)
+    const stemInst = isDark
+      ? new THREE.InstancedMesh(
+          trackGeo(new THREE.CylinderGeometry(0.016, 0.022, 0.34, 4)),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0x262932, roughness: 0.9 })),
+          flowerCount
+        )
+      : null
+    const hanamiFlowerPalette = [0xfde2e8, 0xf7a8be, 0xfff5d6]
+    let placedTufts = 0
+    for (let i = 0; i < 200 && placedTufts < tuftCount; i++) {
+      const ang = seededRand(i * 47 + 3) * Math.PI * 2
+      const rad = 6.9 + seededRand(i * 53 + 7) * 14.5
+      const gx = Math.cos(ang) * rad
+      const gz = Math.sin(ang) * rad
+      if (isReservedCorridor(gx, gz)) continue
+      const gs = 0.72 + seededRand(i * 59) * 0.75
+      instDummy.position.set(gx, -0.45 + 0.15 * gs, gz)
+      instDummy.rotation.set(0, seededRand(i * 61) * Math.PI, (seededRand(i * 67) - 0.5) * 0.22)
+      instDummy.scale.set(gs, gs, gs)
+      instDummy.updateMatrix()
+      tuftInst.setMatrixAt(placedTufts, instDummy.matrix)
+      placedTufts++
+    }
+    tuftInst.count = placedTufts
+    tuftInst.instanceMatrix.needsUpdate = true
+    scene.add(tuftInst)
+
+    let placedFlowers = 0
+    for (let i = 0; i < 180 && placedFlowers < flowerCount; i++) {
+      const ang = seededRand(i * 71 + 11) * Math.PI * 2
+      const rad = 6.75 + seededRand(i * 73 + 5) * 12.8
+      const fx = Math.cos(ang) * rad
+      const fz = Math.sin(ang) * rad
+      if (isReservedCorridor(fx, fz)) continue
+      const fs = 0.75 + seededRand(i * 79) * 0.65
+      if (stemInst) {
+        instDummy.position.set(fx, -0.45 + 0.17 * fs, fz)
+        instDummy.rotation.set(0, 0, 0)
+        instDummy.scale.set(fs, fs, fs)
+        instDummy.updateMatrix()
+        stemInst.setMatrixAt(placedFlowers, instDummy.matrix)
+      }
+      instDummy.position.set(fx, -0.45 + (isDark ? 0.34 : 0.14) * fs, fz)
+      instDummy.rotation.set(0.2, seededRand(i * 83) * Math.PI, 0.15)
+      instDummy.scale.set(fs * 1.15, fs * (isDark ? 0.78 : 0.55), fs * 1.15)
+      instDummy.updateMatrix()
+      flowerInst.setMatrixAt(placedFlowers, instDummy.matrix)
+      if (!isDark) {
+        instColor.setHex(hanamiFlowerPalette[placedFlowers % hanamiFlowerPalette.length])
+        flowerInst.setColorAt(placedFlowers, instColor)
+      }
+      placedFlowers++
+    }
+    flowerInst.count = placedFlowers
+    flowerInst.instanceMatrix.needsUpdate = true
+    if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true
+    scene.add(flowerInst)
+    if (stemInst) {
+      stemInst.count = placedFlowers
+      stemInst.instanceMatrix.needsUpdate = true
+      scene.add(stemInst)
+    }
+
     // ── Step 3: Interactive Ground Spirit Lanterns (Awakened by Guide Orb or Click!) ──
     const lanternFootGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.36, 0.16, 6))
     const lanternNeckGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.16, 0.24, 6))
@@ -1787,6 +2085,377 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     cloudRing.renderOrder = -2
     scene.add(cloudRing)
 
+    // ── Tahap B: Branching Front-Right Sandō Path & Interactive Chōzubachi Basin (About Me Quest!) ──
+    const basinX = 8.2
+    const basinZ = 9.8
+    const basinFloorY = -0.45
+
+    // Branching stepping stones curving cleanly from the front pavers (0.14, 9.72) to (8.2, 9.8)
+    const branchPaverGeo = trackGeo(new THREE.CylinderGeometry(0.6, 0.66, 0.06, 8))
+    const branchPathCoords: Array<{ x: number; z: number; sx: number; sz: number; ry: number }> = [
+      { x: 1.55, z: 9.95, sx: 1.28, sz: 0.8, ry: 0.2 },
+      { x: 2.85, z: 10.18, sx: 1.32, sz: 0.78, ry: 0.08 },
+      { x: 4.18, z: 10.22, sx: 1.25, sz: 0.8, ry: -0.05 },
+      { x: 5.48, z: 10.1, sx: 1.3, sz: 0.78, ry: -0.14 },
+      { x: 6.65, z: 9.96, sx: 1.22, sz: 0.78, ry: -0.08 },
+    ]
+    branchPathCoords.forEach((p) => {
+      const stone = new THREE.Mesh(branchPaverGeo, pathStoneMat)
+      stone.position.set(p.x, -0.43, p.z)
+      stone.scale.set(p.sx, 1, p.sz)
+      stone.rotation.y = p.ry
+      stone.receiveShadow = true
+      scene.add(stone)
+    })
+
+    // Subtle pair of bamboo trail bollards framing the entrance to the Chōzubachi clearing
+    const trailPostGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.35, 6))
+    const trailCapGeo = trackGeo(new THREE.ConeGeometry(0.16, 0.14, 6))
+    ;[
+      { x: 5.95, z: 9.02 },
+      { x: 5.95, z: 11.12 },
+    ].forEach((tp) => {
+      const post = new THREE.Mesh(trailPostGeo, woodRopeMat)
+      post.position.set(tp.x, basinFloorY + 0.67, tp.z)
+      post.castShadow = config.shadows
+      scene.add(post)
+      const cap = new THREE.Mesh(trailCapGeo, stoneMat)
+      cap.position.set(tp.x, basinFloorY + 1.4, tp.z)
+      scene.add(cap)
+      const bead = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.075, 10, 10)),
+        trackMat(
+          new THREE.MeshBasicMaterial({
+            color: isDark ? 0xff4d4d : 0xffe08a,
+          })
+        )
+      )
+      bead.position.set(tp.x, basinFloorY + 1.22, tp.z)
+      scene.add(bead)
+    })
+
+    // Circular gravel purification clearing apron (top y = -0.42, cleanly above outerFloor -0.45)
+    const clearingApron = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(2.25, 2.45, 0.05, 28)),
+      floorMat
+    )
+    clearingApron.position.set(basinX, -0.445, basinZ)
+    clearingApron.receiveShadow = true
+    scene.add(clearingApron)
+
+    // Subtle glowing guiding beacon ring around the Chōzubachi clearing
+    const beaconRingMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xef4444 : 0x4ea8c4,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const beaconRing = new THREE.Mesh(
+      trackGeo(new THREE.RingGeometry(1.75, 1.9, 32)),
+      beaconRingMat
+    )
+    beaconRing.rotation.x = -Math.PI / 2
+    beaconRing.position.set(basinX, -0.415, basinZ)
+    scene.add(beaconRing)
+
+    // Stone border accents around the Chōzubachi clearing
+    ;[
+      { x: 9.75, z: 8.65, sx: 0.72, sy: 0.45, sz: 0.68, ry: 0.4 },
+      { x: 9.85, z: 10.95, sx: 0.8, sy: 0.5, sz: 0.7, ry: 1.7 },
+      { x: 7.45, z: 11.45, sx: 0.64, sy: 0.42, sz: 0.62, ry: 2.3 },
+    ].forEach((b) => {
+      const rMesh = new THREE.Mesh(rockGeo, stoneMat)
+      rMesh.position.set(b.x, basinFloorY + 0.16, b.z)
+      rMesh.scale.set(b.sx, b.sy, b.sz)
+      rMesh.rotation.y = b.ry
+      rMesh.castShadow = config.shadows
+      rMesh.receiveShadow = true
+      scene.add(rMesh)
+      const mMesh = new THREE.Mesh(mossCapGeo, mossMat)
+      mMesh.position.set(b.x, basinFloorY + 0.16 + b.sy * 0.34, b.z)
+      mMesh.scale.set(b.sx * 0.9, 0.75, b.sz * 0.85)
+      mMesh.rotation.y = b.ry
+      scene.add(mMesh)
+    })
+
+    // ── Chōzubachi Stone Basin Assembly ──
+    const basinGroup = new THREE.Group()
+    basinGroup.position.set(basinX, -0.42, basinZ)
+    scene.add(basinGroup)
+
+    // Low plinth foot
+    const bFoot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.92, 1.05, 0.18, 12)), pathStoneMat)
+    bFoot.position.y = 0.09
+    bFoot.receiveShadow = true
+    basinGroup.add(bFoot)
+
+    // Carved outer hollowed stone rim (built cleanly via Tube/Lathe so the interior REALLY looks recessed!)
+    const lathePts = [
+      new THREE.Vector2(0.01, 0.18),
+      new THREE.Vector2(0.56, 0.18), // inner basin floor
+      new THREE.Vector2(0.62, 0.84), // inner wall top
+      new THREE.Vector2(0.86, 0.86), // carved lip rim
+      new THREE.Vector2(0.92, 0.68), // outer shoulder
+      new THREE.Vector2(0.76, 0.18), // outer base
+      new THREE.Vector2(0.01, 0.18),
+    ]
+    const basinBodyGeo = trackGeo(new THREE.LatheGeometry(lathePts, 18))
+    const basinBody = new THREE.Mesh(basinBodyGeo, paleStoneMat)
+    basinBody.castShadow = config.shadows
+    basinBody.receiveShadow = true
+    basinGroup.add(basinBody)
+
+    // Decorative gold/violet collar band
+    const basinBand = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.88, 0.032, 8, 24)),
+      trimMat
+    )
+    basinBand.rotation.x = Math.PI / 2
+    basinBand.position.y = 0.62
+    basinGroup.add(basinBand)
+
+    // Inner dark mossy basin floor with carved glowing 影 kanji seal revealed as water empties!
+    const sealCanvas = document.createElement("canvas")
+    sealCanvas.width = 256
+    sealCanvas.height = 256
+    const sCtx = sealCanvas.getContext("2d")!
+    sCtx.fillStyle = isDark ? "#1a1118" : "#3a3832"
+    sCtx.beginPath()
+    sCtx.arc(128, 128, 124, 0, Math.PI * 2)
+    sCtx.fill()
+    sCtx.strokeStyle = isDark ? "#ef4444" : "#f4d58d"
+    sCtx.lineWidth = 8
+    sCtx.beginPath()
+    sCtx.arc(128, 128, 98, 0, Math.PI * 2)
+    sCtx.stroke()
+    sCtx.fillStyle = isDark ? "#ff6b6b" : "#fff1c2"
+    sCtx.font = "bold 116px serif"
+    sCtx.textAlign = "center"
+    sCtx.textBaseline = "middle"
+    sCtx.fillText("影", 128, 134)
+    const sealTex = new THREE.CanvasTexture(sealCanvas)
+    sealTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(sealTex)
+
+    const basinSealMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: sealTex,
+        toneMapped: false,
+      })
+    )
+    const basinSeal = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.55, 24)), basinSealMat)
+    basinSeal.rotation.x = -Math.PI / 2
+    basinSeal.position.y = 0.21
+    basinGroup.add(basinSeal)
+
+    // Small glowing seal halo that flares brilliantly when water reaches 0%!
+    const sealFlareMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xff4d4d : 0x7ee8fa,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const sealFlare = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.75, 24)), sealFlareMat)
+    sealFlare.rotation.x = -Math.PI / 2
+    sealFlare.position.y = 0.24
+    basinGroup.add(sealFlare)
+
+    // Animated Water Surface Disc inside the basin (drops smoothly 100% -> 66% -> 33% -> 0%)
+    const waterFullY = 0.78
+    const waterEmptyY = 0.215
+    const waterMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x6e1b2c : 0x4ea8c4,
+        emissive: isDark ? 0x991b1b : 0x1d6b80,
+        emissiveIntensity: isDark ? 0.45 : 0.28,
+        roughness: 0.14,
+        metalness: 0.35,
+        transparent: true,
+        opacity: isDark ? 0.84 : 0.78,
+      })
+    )
+    const waterDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.6, 24)), waterMat)
+    waterDisc.rotation.x = -Math.PI / 2
+    waterDisc.position.y = waterFullY
+    basinGroup.add(waterDisc)
+
+    // Expanding ripple ring across the water surface on each scoop
+    const waterRippleMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xff8080 : 0xd6f9ff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const waterRipple = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.1, 0.18, 24)), waterRippleMat)
+    waterRipple.rotation.x = -Math.PI / 2
+    waterRipple.position.y = waterFullY + 0.015
+    waterRipple.visible = false
+    basinGroup.add(waterRipple)
+
+    // Small carved stone signpost behind the basin bearing "影 About Me"
+    const signCanvas = document.createElement("canvas")
+    signCanvas.width = 256
+    signCanvas.height = 128
+    const sgCtx = signCanvas.getContext("2d")!
+    sgCtx.fillStyle = isDark ? "#1a111a" : "#2f2722"
+    sgCtx.fillRect(0, 0, 256, 128)
+    sgCtx.strokeStyle = isDark ? "#c8b8ff" : "#d4a648"
+    sgCtx.lineWidth = 6
+    sgCtx.strokeRect(8, 8, 240, 112)
+    sgCtx.fillStyle = isDark ? "#ffe4e6" : "#fff1c2"
+    sgCtx.font = "bold 40px serif"
+    sgCtx.textAlign = "center"
+    sgCtx.textBaseline = "middle"
+    sgCtx.fillText("影 ・ About Me", 128, 48)
+    sgCtx.font = "600 19px monospace"
+    sgCtx.fillStyle = isDark ? "#f87171" : "#f4d58d"
+    sgCtx.fillText("DRAIN BASIN ×3", 128, 92)
+    const signTex = new THREE.CanvasTexture(signCanvas)
+    signTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(signTex)
+
+    const signPost = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 1.4, 0.12)), woodRopeMat)
+    signPost.position.set(1.02, 0.7, -0.78)
+    basinGroup.add(signPost)
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.18, 0.56, 0.08)),
+      trackMat(new THREE.MeshStandardMaterial({ color: isDark ? 0x2a1d28 : 0x5c4338, roughness: 0.85 }))
+    )
+    signBoard.position.set(1.02, 1.28, -0.74)
+    signBoard.rotation.y = -0.52
+    basinGroup.add(signBoard)
+    const signFace = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(1.1, 0.48)),
+      trackMat(new THREE.MeshBasicMaterial({ map: signTex, toneMapped: false }))
+    )
+    signFace.position.set(0, 0, 0.045)
+    signBoard.add(signFace)
+
+    // Animated Bamboo Water Ladle (Hishaku) resting across the basin rim
+    const ladlePivot = new THREE.Group()
+    ladlePivot.position.set(0.68, 0.94, 0.18) // pivot near handle side
+    ladlePivot.rotation.set(0, 0.35, 0)
+    basinGroup.add(ladlePivot)
+
+    const bambooLadleMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0x5c4752 : 0xb5955a,
+        roughness: 0.7,
+        metalness: 0.04,
+      })
+    )
+    const ladleHandle = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.025, 0.028, 1.22, 8)),
+      bambooLadleMat
+    )
+    ladleHandle.rotation.z = Math.PI / 2
+    ladleHandle.position.set(-0.48, 0, 0)
+    ladlePivot.add(ladleHandle)
+
+    const ladleCup = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.11, 0.095, 0.17, 10)),
+      bambooLadleMat
+    )
+    ladleCup.position.set(-1.02, 0.02, 0)
+    ladlePivot.add(ladleCup)
+
+    const ladleWaterBlob = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.088, 10, 8)),
+      waterMat
+    )
+    ladleWaterBlob.position.set(-1.02, 0.075, 0)
+    ladleWaterBlob.scale.set(1, 0.45, 1)
+    ladleWaterBlob.visible = false
+    ladlePivot.add(ladleWaterBlob)
+
+    // Sparkle water droplets arcing out during the pour phase of each scoop
+    const dropGeo = trackGeo(new THREE.SphereGeometry(0.04, 6, 6))
+    const dropMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xff7070 : 0x9ceeff,
+        transparent: true,
+        opacity: 0.9,
+      })
+    )
+    interface WaterDrop {
+      mesh: THREE.Mesh
+      vx: number
+      vy: number
+      vz: number
+      life: number
+    }
+    const waterDrops: WaterDrop[] = []
+    for (let i = 0; i < 8; i++) {
+      const dm = new THREE.Mesh(dropGeo, dropMat)
+      dm.visible = false
+      basinGroup.add(dm)
+      waterDrops.push({ mesh: dm, vx: 0, vy: 0, vz: 0, life: 0 })
+    }
+
+    // Basin invisible generous click hitbox for super easy interaction
+    const basinHitMesh = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.1, 1.1, 1.15, 12)),
+      trackMat(new THREE.MeshBasicMaterial({ visible: false }))
+    )
+    basinHitMesh.position.y = 0.62
+    basinGroup.add(basinHitMesh)
+
+    // Basin quest animation state
+    let scoopsLeft = 3
+    let waterCurrentY = waterFullY
+    let waterTargetY = waterFullY
+    let scoopAnim = -1 // -1 idle, 0..1 active dip/pour cycle
+    let dropBurstDone = false
+    let rippleAge = 99
+    let drainWarpTimer: ReturnType<typeof setTimeout> | null = null
+    let drainingFinal = false
+    let lastNearBasinState = false
+
+    const triggerScoop = () => {
+      if (drainingFinal || scoopAnim >= 0 || scoopsLeft <= 0) return
+      // Gently glide the orb near the basin so the visual feels connected
+      targetOrbPos.x = THREE.MathUtils.clamp(basinX - 1.25, -6.8, 10.2)
+      targetOrbPos.z = THREE.MathUtils.clamp(basinZ - 0.15, -7.0, 11.8)
+      scoopAnim = 0
+      dropBurstDone = false
+      scoopsLeft -= 1
+      setWaterLeft(scoopsLeft)
+      waterTargetY =
+        scoopsLeft === 0
+          ? waterEmptyY
+          : waterEmptyY + (waterFullY - waterEmptyY) * (scoopsLeft / 3)
+      rippleAge = 0
+      waterRipple.visible = true
+      waterRipple.position.y = waterCurrentY + 0.015
+      playZenSound("water", isDark)
+      orbLight.intensity = isDark ? 14 : 9
+
+      if (scoopsLeft === 0) {
+        drainingFinal = true
+        setBasinDraining(true)
+        setOrbHint("Reflection revealed! Entering About Me...")
+        // Smooth camera glide right toward the glowing basin before opening About Me
+        camTargetGoal.set(basinX, 0.35, basinZ)
+        sphericalTarget.theta = -0.35
+        sphericalTarget.phi = 1.08
+        sphericalTarget.radius = 4.6
+        setTimeout(() => playZenSound(isDark ? "gong" : "chime", isDark), 520)
+        drainWarpTimer = setTimeout(() => {
+          onWarpRef.current("about")
+        }, 1450)
+      }
+    }
+    scoopWaterRef.current = triggerScoop
+
     // Small fixed side stone lanterns for ambiance
     ;[
       { x: -3.8, z: -0.2 },
@@ -1922,14 +2591,20 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         return
       }
 
+      // Check Chōzubachi basin click — scoop water (and fly orb nearby)
+      if (raycaster.intersectObject(basinHitMesh, false).length > 0) {
+        scoopWaterRef.current()
+        return
+      }
+
       // Check Ground Lantern click — smoothly send the Guide Orb over to awaken it
       const lanternHits = raycaster.intersectObjects(lanternHitMeshes, false)
       if (lanternHits.length > 0) {
         const hitTarget = lanternHits[0].object
         const targetLantern = reactiveLanterns.find((l) => l.hitMesh === hitTarget)
         if (targetLantern) {
-          targetOrbPos.x = THREE.MathUtils.clamp(targetLantern.x, -6.8, 6.8)
-          targetOrbPos.z = THREE.MathUtils.clamp(targetLantern.z, -7.0, 7.6)
+          targetOrbPos.x = THREE.MathUtils.clamp(targetLantern.x, -6.8, 10.2)
+          targetOrbPos.z = THREE.MathUtils.clamp(targetLantern.z, -7.0, 11.8)
           spawnClickRipple(targetLantern.x, -0.45, targetLantern.z)
           playZenSound("flame", isDark)
           setOrbHint("Guiding light to lantern...")
@@ -1969,8 +2644,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         updateNdc(e)
         raycaster.setFromCamera(pointerNdc, camera)
         if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-          targetOrbPos.x = THREE.MathUtils.clamp(intersectPt.x, -6.8, 6.8)
-          targetOrbPos.z = THREE.MathUtils.clamp(intersectPt.z, -7.0, 7.6)
+          targetOrbPos.x = THREE.MathUtils.clamp(intersectPt.x, -6.8, 10.2)
+          targetOrbPos.z = THREE.MathUtils.clamp(intersectPt.z, -7.0, 11.8)
         }
         return
       }
@@ -1983,11 +2658,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         raycaster.intersectObject(orbCore, false).length > 0 ||
         raycaster.intersectObject(orbCage, false).length > 0
       const hitLantern = raycaster.intersectObjects(lanternHitMeshes, false).length > 0
+      const hitBasin = raycaster.intersectObject(basinHitMesh, false).length > 0
       const hitScreen =
         videoRef.current !== null &&
         (videoRef.current.readyState >= 1 || Boolean(activePosterSrc)) &&
         raycaster.intersectObject(screenPlane, false).length > 0
-      renderer.domElement.style.cursor = hitBell || hitOrb || hitLantern || hitScreen ? "pointer" : "grab"
+      renderer.domElement.style.cursor =
+        hitBell || hitOrb || hitLantern || hitBasin || hitScreen ? "pointer" : "grab"
     }
 
     const onPointerUp = (e: PointerEvent) => {
@@ -1998,8 +2675,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         const hits = raycaster.intersectObjects(groundMeshes, false)
         if (hits.length > 0) {
           const pt = hits[0].point
-          const gx = THREE.MathUtils.clamp(pt.x, -6.8, 6.8)
-          const gz = THREE.MathUtils.clamp(pt.z, -7.0, 7.6)
+          const gx = THREE.MathUtils.clamp(pt.x, -6.8, 10.2)
+          const gz = THREE.MathUtils.clamp(pt.z, -7.0, 11.8)
           targetOrbPos.x = gx
           targetOrbPos.z = gz
           spawnClickRipple(gx, pt.y, gz)
@@ -2024,6 +2701,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const k = e.key.toLowerCase()
       if (k === "v" && !e.repeat) {
         toggleFollowOrbRef.current()
+        return
+      }
+      if (k === "e" && !e.repeat && lastNearBasinState) {
+        scoopWaterRef.current()
         return
       }
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
@@ -2078,8 +2759,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         targetOrbPos.x += (-sinT * inputFwd + cosT * inputRight) * moveSpd
         targetOrbPos.z += (-cosT * inputFwd - sinT * inputRight) * moveSpd
       }
-      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, -6.8, 6.8)
-      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, -7.0, 7.6)
+      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, -6.8, 10.2)
+      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, -7.0, 11.8)
 
       orbGroup.position.x += (targetOrbPos.x - orbGroup.position.x) * 0.14
       orbGroup.position.z += (targetOrbPos.z - orbGroup.position.z) * 0.14
@@ -2194,8 +2875,116 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         veilPlane.visible = false
       }
 
-      // Dynamic Camera Target: Cutscene -> Follow Orb POV -> Soft Look-Ahead Hybrid
-      if (!cutsceneActiveRef.current) {
+      // ── Chōzubachi Basin Animation: proximity prompt, ladle scoop cycle, drops, water drain & seal flare ──
+      const basinDist = Math.hypot(orbGroup.position.x - basinX, orbGroup.position.z - basinZ)
+      const isNearNow = basinDist < 3.45 && !drainingFinal
+      if (isNearNow !== lastNearBasinState) {
+        lastNearBasinState = isNearNow
+        setNearBasin(isNearNow)
+      }
+
+      // Gentle breathing pulse on the outer clearing beacon ring
+      beaconRingMat.opacity = drainingFinal
+        ? 0.65
+        : isNearNow
+          ? 0.48 + Math.sin(elapsed * 4.0) * 0.14
+          : 0.24 + Math.sin(elapsed * 2.2) * 0.1
+
+      // Smooth water height drain lerp + subtle surface shimmer
+      waterCurrentY += (waterTargetY - waterCurrentY) * 0.08
+      waterDisc.position.y = waterCurrentY
+      waterDisc.visible = waterCurrentY > waterEmptyY + 0.008
+
+      // Reveal glowing carved 影 seal brighter as water empties
+      const drainRatio = 1 - Math.min(1, Math.max(0, (waterCurrentY - waterEmptyY) / (waterFullY - waterEmptyY)))
+      sealFlareMat.opacity = drainingFinal
+        ? 0.68 + Math.sin(elapsed * 8.0) * 0.18
+        : drainRatio * 0.35
+
+      // Multi-stage Bamboo Ladle (Hishaku) scoop & pour animation (~1.05s)
+      const frameDt = Math.min(0.05, Math.max(0.008, elapsed - lastElapsed))
+      if (scoopAnim >= 0) {
+        scoopAnim += frameDt * 0.96
+        if (scoopAnim < 0.28) {
+          // 1. Lift & dip smoothly down into water
+          const p = scoopAnim / 0.28
+          const ease = p * p * (3 - 2 * p)
+          ladlePivot.position.y = 0.94 + Math.sin(ease * Math.PI) * 0.18 - ease * 0.14
+          ladlePivot.rotation.z = ease * 0.42
+          ladlePivot.rotation.x = ease * 0.15
+          ladleWaterBlob.visible = false
+        } else if (scoopAnim < 0.48) {
+          // 2. Cup dips inside water & fills
+          const p = (scoopAnim - 0.28) / 0.2
+          ladlePivot.position.y = 0.8 + Math.sin(p * Math.PI) * -0.05
+          ladlePivot.rotation.z = 0.42 - p * 0.22
+          ladleWaterBlob.visible = true
+          ladleWaterBlob.scale.set(0.6 + p * 0.4, 0.3 + p * 0.2, 0.6 + p * 0.4)
+        } else if (scoopAnim < 0.8) {
+          // 3. Rise high & tilt outward pouring shimmering droplets onto stones
+          const p = (scoopAnim - 0.48) / 0.32
+          const ease = 1 - Math.pow(1 - p, 2)
+          ladlePivot.position.y = 0.8 + ease * 0.56
+          ladlePivot.rotation.z = 0.2 - ease * 0.72
+          ladlePivot.rotation.x = 0.15 + Math.sin(p * Math.PI) * 0.35
+          if (!dropBurstDone && p > 0.25) {
+            dropBurstDone = true
+            waterDrops.forEach((d, idx) => {
+              const spread = (idx / waterDrops.length) * Math.PI * 0.8 - 0.4
+              d.mesh.visible = true
+              d.mesh.position.set(-0.35, 1.24, 0.22)
+              d.vx = -0.8 - Math.random() * 0.7
+              d.vy = 0.9 + Math.random() * 0.9
+              d.vz = Math.sin(spread) * 0.9
+              d.life = 1
+            })
+          }
+          if (p > 0.65) ladleWaterBlob.visible = false
+        } else if (scoopAnim < 1.0) {
+          // 4. Settle smoothly back across the stone rim
+          const p = (scoopAnim - 0.8) / 0.2
+          const ease = 1 - Math.pow(1 - p, 2)
+          ladlePivot.position.y = 1.36 - ease * 0.42
+          ladlePivot.rotation.z = -0.52 * (1 - ease)
+          ladlePivot.rotation.x = 0.15 * (1 - ease)
+          ladleWaterBlob.visible = false
+        } else {
+          scoopAnim = -1
+          ladlePivot.position.y = 0.94
+          ladlePivot.rotation.set(0, 0.35, 0)
+          ladleWaterBlob.visible = false
+        }
+      }
+
+      // Animate pouring water droplets with gravity
+      for (let i = 0; i < waterDrops.length; i++) {
+        const d = waterDrops[i]
+        if (d.life > 0) {
+          d.life -= frameDt * 1.65
+          d.vy -= frameDt * 5.2
+          d.mesh.position.x += d.vx * frameDt
+          d.mesh.position.y += d.vy * frameDt
+          d.mesh.position.z += d.vz * frameDt
+          d.mesh.scale.setScalar(Math.max(0.01, d.life))
+          if (d.life <= 0 || d.mesh.position.y < 0.05) {
+            d.life = 0
+            d.mesh.visible = false
+          }
+        }
+      }
+
+      // Animate expanding water surface ripple ring
+      if (rippleAge < 0.85) {
+        rippleAge += frameDt
+        const rp = Math.min(1, rippleAge / 0.85)
+        const ease = 1 - Math.pow(1 - rp, 2.4)
+        waterRipple.scale.setScalar(0.5 + ease * 2.9)
+        waterRippleMat.opacity = (1 - rp) * 0.8
+        if (rp >= 1) waterRipple.visible = false
+      }
+
+      // Dynamic Camera Target: Cutscene -> Drain Warp -> Follow Orb POV -> Soft Look-Ahead Hybrid
+      if (!cutsceneActiveRef.current && !drainingFinal) {
         if (followOrbRef.current) {
           camTargetGoal.set(
             orbGroup.position.x,
@@ -2262,6 +3051,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     return () => {
       cancelAnimationFrame(rafId)
+      if (drainWarpTimer) clearTimeout(drainWarpTimer)
       renderer.domElement.removeEventListener("pointerdown", onPointerDown)
       window.removeEventListener("pointermove", onPointerMove)
       window.removeEventListener("pointerup", onPointerUp)
@@ -2680,6 +3470,51 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               </a>
             )}
           </div>
+        </div>
+      )}
+
+      {/* ── RPG Chōzubachi Water Quest Prompt (appears when near the front-right basin!) ── */}
+      {(nearBasin || basinDraining) && !isIntroPlaying && config.useWebGL && !webglError && (
+        <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-20">
+          <button
+            type="button"
+            disabled={basinDraining}
+            onClick={() => scoopWaterRef.current()}
+            className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs font-mono font-bold backdrop-blur-md shadow-xl transition-transform hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-90"
+            style={{
+              borderColor: accent,
+              background: isDark ? "rgba(18, 8, 14, 0.9)" : "rgba(255, 250, 242, 0.95)",
+              color: isDark ? "#ffe4e6" : "#2d1d17",
+              boxShadow: isDark
+                ? "0 8px 28px rgba(239,68,68,0.32)"
+                : "0 8px 24px rgba(78,168,196,0.28)",
+              animation: "hanakage-chamber-enter 0.22s ease-out both",
+            }}
+          >
+            <span className="font-serif text-sm" style={{ color: accentText }}>影</span>
+            <span>
+              {basinDraining
+                ? "Opening About Me..."
+                : `Scoop Water (${waterLeft}/3) · Click or Press E`}
+            </span>
+            <span className="inline-flex items-center gap-1 ml-0.5" aria-hidden="true">
+              {[0, 1, 2].map((pip) => (
+                <span
+                  key={pip}
+                  className="w-2 h-2 rounded-full border transition-all duration-300"
+                  style={{
+                    borderColor: isDark ? "#f87171" : "#3a8da8",
+                    background:
+                      pip < waterLeft
+                        ? isDark
+                          ? "#ef4444"
+                          : "#4ea8c4"
+                        : "transparent",
+                  }}
+                />
+              ))}
+            </span>
+          </button>
         </div>
       )}
 
