@@ -228,6 +228,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const cutsceneActiveRef = useRef(false)
   const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
+  // Persist last stepped position & look direction across camera switches and theme/graphics rebuilds
+  const walkStateRef = useRef({
+    x: 0.25,
+    z: 7.95,
+    yaw: -1.82,
+    pitch: -0.14,
+    hasMoved: false,
+  })
   cameraModeRef.current = cameraMode
   cutsceneActiveRef.current = isIntroPlaying
   onWarpRef.current = onWarp
@@ -400,15 +408,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const spherical = { theta: 0, phi: 1.32, radius: 9.2 }
     const sphericalTarget = { theta: 0, phi: 1.32, radius: 9.2 }
 
-    // First-person Walk mode state (eye-level exploration down the steps & path to Chōzubachi)
-    const walkStartPos = new THREE.Vector3(0.25, -0.45, 7.95)
-    const walkPos = walkStartPos.clone()
-    const walkTargetPos = walkStartPos.clone()
+    // First-person Walk mode state — restores last stepped footprint from walkStateRef
+    const savedWalk = walkStateRef.current
+    const walkPos = new THREE.Vector3(savedWalk.x, -0.45, savedWalk.z)
+    const walkTargetPos = walkPos.clone()
     let walkAutoWalking = false
-    let walkYaw = -1.82 // looks gracefully down the right-front path toward Chōzubachi (8.2, 9.8)
-    let walkYawTarget = walkYaw
-    let walkPitch = -0.14
-    let walkPitchTarget = walkPitch
+    let walkYaw = savedWalk.yaw
+    let walkYawTarget = savedWalk.yaw
+    let walkPitch = savedWalk.pitch
+    let walkPitchTarget = savedWalk.pitch
     let walkEyeY = 1.1
     let walkBobPhase = 0
     let lastFootstepAt = 0
@@ -428,11 +436,24 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       }
       return -0.45
     }
+    walkEyeY = getGroundHeight(walkPos.x, walkPos.z) + 1.55
+
+    const persistWalkState = () => {
+      walkStateRef.current.x = walkPos.x
+      walkStateRef.current.z = walkPos.z
+      walkStateRef.current.yaw = walkYawTarget
+      walkStateRef.current.pitch = walkPitchTarget
+    }
 
     const applyCameraMode = (next: "sanctuary" | "orb" | "walk", silent = false) => {
+      // Always snapshot the player's current footprint when switching out of Walk mode
+      if (cameraModeRef.current === "walk" && next !== "walk") {
+        persistWalkState()
+      }
       cameraModeRef.current = next
       setCameraMode(next)
       walkAutoWalking = false
+      walkTargetPos.copy(walkPos)
       if (next === "sanctuary") {
         camTargetGoal.copy(defaultTarget)
         sphericalTarget.theta = 0
@@ -444,15 +465,21 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         sphericalTarget.radius = 5.8
         if (!silent) setOrbHint("Follow Orb Cam · WASD guides the light around the shrine")
       } else {
-        // Place player gently at the foot of the front steps looking down the branching Sandō path
-        walkPos.copy(walkStartPos)
-        walkTargetPos.copy(walkStartPos)
-        walkYaw = -1.82
-        walkYawTarget = -1.82
-        walkPitch = -0.14
-        walkPitchTarget = -0.14
+        // Resume cleanly from the last stepped spot & look direction
+        walkPos.set(walkStateRef.current.x, getGroundHeight(walkStateRef.current.x, walkStateRef.current.z), walkStateRef.current.z)
+        walkTargetPos.copy(walkPos)
+        walkYaw = walkStateRef.current.yaw
+        walkYawTarget = walkStateRef.current.yaw
+        walkPitch = walkStateRef.current.pitch
+        walkPitchTarget = walkStateRef.current.pitch
         walkEyeY = getGroundHeight(walkPos.x, walkPos.z) + 1.55
-        if (!silent) setOrbHint("Walk Mode (First-Person) · WASD / click path · Drag to look · Follow path to 影 basin")
+        if (!silent) {
+          setOrbHint(
+            walkStateRef.current.hasMoved
+              ? "Walk Mode resumed from last spot · WASD / click path · Drag to look"
+              : "Walk Mode (First-Person) · WASD / click path · Drag to look · Follow path to 影 basin"
+          )
+        }
       }
       if (!silent) {
         playZenSound("wood", isDark)
@@ -3140,6 +3167,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         const groundY = getGroundHeight(walkPos.x, walkPos.z)
         walkEyeY += (groundY + 1.55 - walkEyeY) * 0.14
         if (isWalkingNow) {
+          walkStateRef.current.hasMoved = true
           walkBobPhase += 0.18
           const now = performance.now()
           if (now - lastFootstepAt > 420) {
@@ -3147,6 +3175,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             playZenSound("wood", isDark)
           }
         }
+        persistWalkState()
       } else if (inputFwd !== 0 || inputRight !== 0) {
         const moveSpd = 0.095
         const len = Math.hypot(inputFwd, inputRight)
