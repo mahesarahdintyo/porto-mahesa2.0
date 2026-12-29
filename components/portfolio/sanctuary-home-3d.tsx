@@ -213,6 +213,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [customVideoUrl, setCustomVideoUrl] = useState<string | null>(null)
   const [webglError, setWebglError] = useState(false)
   const [bellRings, setBellRings] = useState(0)
+  const [litLanternCount, setLitLanternCount] = useState(0)
   const [orbHint, setOrbHint] = useState<string | null>(null)
   const playIntroRef = useRef<() => void>(() => {})
 
@@ -236,6 +237,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setIntroPlayedOnce(false)
     setVideoTime(0)
     setVideoMuted(true)
+    setLitLanternCount(0)
     videoFrameDirtyRef.current = true
     posterSeekedRef.current = false
     videoReadyRef.current = false
@@ -1301,6 +1303,175 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       })
     }
 
+    // ── Step 3: Interactive Ground Spirit Lanterns (Awakened by Guide Orb or Click!) ──
+    const lanternFootGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.36, 0.16, 6))
+    const lanternNeckGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.16, 0.24, 6))
+    const lanternTrayGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.26, 0.08, 6))
+    const lanternCoreGeo = trackGeo(new THREE.CylinderGeometry(0.17, 0.17, 0.34, 6))
+    const lanternFrameGeo = trackGeo(new THREE.CylinderGeometry(0.21, 0.21, 0.36, 6))
+    const lanternRoofGeo = trackGeo(new THREE.ConeGeometry(0.46, 0.24, 6))
+    const lanternFinialGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8))
+    const lanternRingGeo = trackGeo(new THREE.RingGeometry(0.42, 0.62, 24))
+    const lanternGlowPoolGeo = trackGeo(new THREE.PlaneGeometry(3.2, 3.2))
+
+    // Shared soft radial glow texture for zero-cost light pools on the ground
+    const lGlowCanvas = document.createElement("canvas")
+    lGlowCanvas.width = 128
+    lGlowCanvas.height = 128
+    const lgCtx = lGlowCanvas.getContext("2d")!
+    const lgGrad = lgCtx.createRadialGradient(64, 64, 4, 64, 64, 62)
+    if (isDark) {
+      lgGrad.addColorStop(0, "rgba(255, 92, 68, 0.72)")
+      lgGrad.addColorStop(0.4, "rgba(220, 38, 38, 0.32)")
+      lgGrad.addColorStop(1, "rgba(127, 29, 29, 0)")
+    } else {
+      lgGrad.addColorStop(0, "rgba(255, 224, 128, 0.72)")
+      lgGrad.addColorStop(0.42, "rgba(245, 178, 56, 0.28)")
+      lgGrad.addColorStop(1, "rgba(245, 178, 56, 0)")
+    }
+    lgCtx.fillStyle = lgGrad
+    lgCtx.fillRect(0, 0, 128, 128)
+    const lGlowTex = new THREE.CanvasTexture(lGlowCanvas)
+    disposables.push(lGlowTex)
+
+    const lanternFrameMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xa38fb8 : 0xc2933f,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.65,
+      })
+    )
+
+    interface ReactiveLantern {
+      x: number
+      z: number
+      lit: boolean
+      litAmount: number
+      phase: number
+      floatGroup: THREE.Group
+      coreMat: THREE.MeshStandardMaterial
+      ring: THREE.Mesh
+      ringMat: THREE.MeshBasicMaterial
+      poolMat: THREE.MeshBasicMaterial
+      hitMesh: THREE.Mesh
+    }
+
+    const reactiveLanternCoords: Array<{ x: number; z: number; ry: number }> = [
+      { x: -3.1, z: 6.7, ry: 0.25 },
+      { x: 3.1, z: 6.7, ry: -0.25 },
+      { x: -5.85, z: 4.15, ry: 0.65 },
+      { x: 5.85, z: 4.15, ry: -0.65 },
+      { x: -2.35, z: -6.45, ry: 0.15 },
+      { x: 2.35, z: -6.45, ry: -0.15 },
+    ]
+    const reactiveLanterns: ReactiveLantern[] = []
+    let awakenedTotal = 0
+    let lastLanternSoundAt = 0
+    const lanternDormantCol = new THREE.Color(isDark ? 0x6b4d5a : 0xc9b59a)
+    const lanternAwakeCol = new THREE.Color(isDark ? 0xff9b71 : 0xfff3c4)
+
+    reactiveLanternCoords.forEach((lc, idx) => {
+      const groundGroup = new THREE.Group()
+      groundGroup.position.set(lc.x, -0.45, lc.z)
+      groundGroup.rotation.y = lc.ry
+
+      const foot = new THREE.Mesh(lanternFootGeo, stoneMat)
+      foot.position.y = 0.08
+      foot.castShadow = config.shadows
+      foot.receiveShadow = true
+      groundGroup.add(foot)
+
+      const neck = new THREE.Mesh(lanternNeckGeo, paleStoneMat)
+      neck.position.y = 0.28
+      neck.castShadow = config.shadows
+      neck.receiveShadow = true
+      groundGroup.add(neck)
+
+      const tray = new THREE.Mesh(lanternTrayGeo, stoneMat)
+      tray.position.y = 0.42
+      tray.receiveShadow = true
+      groundGroup.add(tray)
+
+      // Floating upper chamber (rises & bobs gently when awakened by the Guide Orb)
+      const floatGroup = new THREE.Group()
+      floatGroup.position.y = 0.46
+
+      const coreMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: isDark ? 0x6b4d5a : 0xc9b59a,
+          emissive: isDark ? 0xdc2626 : 0xf59e0b,
+          emissiveIntensity: isDark ? 0.22 : 0.14,
+          roughness: 0.28,
+          metalness: 0.1,
+        })
+      )
+      const core = new THREE.Mesh(lanternCoreGeo, coreMat)
+      core.position.y = 0.19
+      floatGroup.add(core)
+
+      const frame = new THREE.Mesh(lanternFrameGeo, lanternFrameMat)
+      frame.position.y = 0.19
+      floatGroup.add(frame)
+
+      const roof = new THREE.Mesh(lanternRoofGeo, stoneMat)
+      roof.position.y = 0.48
+      roof.castShadow = config.shadows
+      floatGroup.add(roof)
+
+      const finial = new THREE.Mesh(lanternFinialGeo, trimMat)
+      finial.position.y = 0.62
+      floatGroup.add(finial)
+
+      groundGroup.add(floatGroup)
+
+      // Ground halo ring & soft additive light pool (invisible/subtle while dormant)
+      const ringMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: isDark ? 0xff4d4d : 0xffc857,
+          transparent: true,
+          opacity: 0.08,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+      const ring = new THREE.Mesh(lanternRingGeo, ringMat)
+      ring.rotation.x = -Math.PI / 2
+      ring.position.y = 0.018
+      groundGroup.add(ring)
+
+      const poolMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          map: lGlowTex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+      const pool = new THREE.Mesh(lanternGlowPoolGeo, poolMat)
+      pool.rotation.x = -Math.PI / 2
+      pool.position.y = 0.014
+      groundGroup.add(pool)
+
+      scene.add(groundGroup)
+
+      reactiveLanterns.push({
+        x: lc.x,
+        z: lc.z,
+        lit: false,
+        litAmount: 0,
+        phase: idx * 1.05,
+        floatGroup,
+        coreMat,
+        ring,
+        ringMat,
+        poolMat,
+        hitMesh: core,
+      })
+    })
+    const lanternHitMeshes = reactiveLanterns.map((l) => l.hitMesh)
+
     // Small fixed side stone lanterns for ambiance
     ;[
       { x: -3.8, z: -0.2 },
@@ -1399,8 +1570,23 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         mode = "dragOrb"
         renderer.domElement.style.cursor = "grabbing"
         playZenSound("flame", isDark)
-        setOrbHint("Dragging Guide Light!")
+        setOrbHint("Guide Orb near outer lanterns to awaken them!")
         return
+      }
+
+      // Check Ground Lantern click — smoothly send the Guide Orb over to awaken it
+      const lanternHits = raycaster.intersectObjects(lanternHitMeshes, false)
+      if (lanternHits.length > 0) {
+        const hitTarget = lanternHits[0].object
+        const targetLantern = reactiveLanterns.find((l) => l.hitMesh === hitTarget)
+        if (targetLantern) {
+          targetOrbPos.x = THREE.MathUtils.clamp(targetLantern.x, -6.8, 6.8)
+          targetOrbPos.z = THREE.MathUtils.clamp(targetLantern.z, -7.0, 7.6)
+          playZenSound("flame", isDark)
+          setOrbHint("Guiding light to lantern...")
+          setTimeout(() => setOrbHint(null), 1200)
+          return
+        }
       }
 
       // Check Torii Video Screen click (play/stop voice intro)
@@ -1431,8 +1617,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         updateNdc(e)
         raycaster.setFromCamera(pointerNdc, camera)
         if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-          targetOrbPos.x = THREE.MathUtils.clamp(intersectPt.x, -4.6, 4.6)
-          targetOrbPos.z = THREE.MathUtils.clamp(intersectPt.z, -3.5, 4.2)
+          targetOrbPos.x = THREE.MathUtils.clamp(intersectPt.x, -6.8, 6.8)
+          targetOrbPos.z = THREE.MathUtils.clamp(intersectPt.z, -7.0, 7.6)
         }
         return
       }
@@ -1444,11 +1630,12 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const hitOrb =
         raycaster.intersectObject(orbCore, false).length > 0 ||
         raycaster.intersectObject(orbCage, false).length > 0
+      const hitLantern = raycaster.intersectObjects(lanternHitMeshes, false).length > 0
       const hitScreen =
         videoRef.current !== null &&
         (videoRef.current.readyState >= 1 || Boolean(activePosterSrc)) &&
         raycaster.intersectObject(screenPlane, false).length > 0
-      renderer.domElement.style.cursor = hitBell || hitOrb || hitScreen ? "pointer" : "grab"
+      renderer.domElement.style.cursor = hitBell || hitOrb || hitLantern || hitScreen ? "pointer" : "grab"
     }
 
     const onPointerUp = () => {
@@ -1509,14 +1696,56 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       if (keys.has("s") || keys.has("arrowdown")) targetOrbPos.z += moveSpd
       if (keys.has("a") || keys.has("arrowleft")) targetOrbPos.x -= moveSpd
       if (keys.has("d") || keys.has("arrowright")) targetOrbPos.x += moveSpd
-      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, -4.6, 4.6)
-      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, -3.5, 4.2)
+      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, -6.8, 6.8)
+      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, -7.0, 7.6)
 
       orbGroup.position.x += (targetOrbPos.x - orbGroup.position.x) * 0.14
       orbGroup.position.z += (targetOrbPos.z - orbGroup.position.z) * 0.14
       orbGroup.position.y = 1.05 + Math.sin(elapsed * 2.2) * 0.14
       orbCage.rotation.x += 0.012
       orbCage.rotation.y += 0.018
+
+      // Check proximity awakening for outer Spirit Lanterns
+      for (let i = 0; i < reactiveLanterns.length; i++) {
+        const l = reactiveLanterns[i]
+        const dist = Math.hypot(orbGroup.position.x - l.x, orbGroup.position.z - l.z)
+        if (!l.lit && dist < 2.25) {
+          l.lit = true
+          awakenedTotal += 1
+          setLitLanternCount(awakenedTotal)
+          orbLight.intensity = isDark ? 15.5 : 10.5
+          const now = performance.now()
+          if (now - lastLanternSoundAt > 140) {
+            lastLanternSoundAt = now
+            if (awakenedTotal === reactiveLanterns.length) {
+              playZenSound(isDark ? "gong" : "chime", isDark)
+              setOrbHint("All 6 Sanctuary Lanterns awakened! ✨")
+              setTimeout(() => setOrbHint(null), 2600)
+            } else {
+              playZenSound("chime", isDark)
+            }
+          }
+        }
+
+        const proximityGlow = dist < 3.4 ? (1 - dist / 3.4) * 0.38 : 0
+        const targetLit = l.lit ? 1 : proximityGlow
+        l.litAmount += (targetLit - l.litAmount) * 0.085
+
+        // Float upward & gently hover once awakened
+        const bob = l.lit ? Math.sin(elapsed * 2.0 + l.phase) * 0.055 : 0
+        l.floatGroup.position.y = 0.46 + l.litAmount * 0.32 + bob
+        l.floatGroup.rotation.y = l.litAmount * Math.sin(elapsed * 0.8 + l.phase) * 0.09
+
+        // Emissive flare, ground light pool & pulsing halo ring
+        const pulse = l.lit ? 0.88 + 0.12 * Math.sin(elapsed * 3.1 + l.phase) : 1
+        l.coreMat.color.copy(lanternDormantCol).lerp(lanternAwakeCol, l.litAmount)
+        l.coreMat.emissiveIntensity =
+          (isDark ? 0.2 : 0.12) + l.litAmount * (isDark ? 2.55 : 1.85) * pulse
+        l.poolMat.opacity = l.litAmount * (isDark ? 0.88 : 0.62) * pulse
+        const ringScale = 0.85 + l.litAmount * (0.45 + 0.08 * Math.sin(elapsed * 2.5 + l.phase))
+        l.ring.scale.setScalar(ringScale)
+        l.ringMat.opacity = 0.06 + l.litAmount * (isDark ? 0.52 : 0.38)
+      }
 
       // Smooth orb light settle after bell ring
       const baseInt = isDark ? 9.5 : 6.0
@@ -1813,6 +2042,30 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
       {/* ── Top-Right Action Controls (Reset Camera, Video Preview, Audio, Codex) ── */}
       <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+        {config.useWebGL && !webglError && (
+          <span
+            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono backdrop-blur-md transition-all"
+            style={{
+              borderColor: litLanternCount === 6 ? accent : borderCol,
+              background:
+                litLanternCount === 6
+                  ? accentSoft
+                  : isDark
+                    ? "rgba(18,10,12,0.75)"
+                    : "rgba(255,250,242,0.82)",
+              color: accentText,
+              boxShadow:
+                litLanternCount === 6
+                  ? isDark
+                    ? "0 0 14px rgba(239,68,68,0.35)"
+                    : "0 0 14px rgba(245,178,56,0.35)"
+                  : "none",
+            }}
+            title="Move the Guide Orb (WASD / drag) or click outer lanterns to awaken them"
+          >
+            🏮 {litLanternCount}/6
+          </span>
+        )}
         {bellRings > 0 && (
           <span
             className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-xl border text-[10px] font-mono backdrop-blur-md"
@@ -2039,7 +2292,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           >
             <Move className="w-3 h-3 shrink-0" />
             <span>
-              {orbHint || "Click screen to play intro · Drag to orbit · Scroll zoom · Drag orb / WASD · Click bell"}
+              {orbHint || "Click screen: intro · Drag: orbit · Orb/WASD: light lanterns · Click bell"}
             </span>
           </div>
         </div>
