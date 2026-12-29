@@ -1093,9 +1093,36 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     balusterInst.instanceMatrix.needsUpdate = true
     scene.add(balusterInst)
 
-    // 1E. Mossy garden boulders (Niwa-ishi) tucked along inner rim & outer approach
-    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.45, 0))
-    const mossCapGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.42, 0.1, 7))
+    // 1E. Smooth rounded mossy garden boulders (Niwa-ishi) harmonized with painterly anime foliage
+    const rockTexCanvas = document.createElement("canvas")
+    rockTexCanvas.width = 128
+    rockTexCanvas.height = 128
+    const rtCtx = rockTexCanvas.getContext("2d")!
+    rtCtx.fillStyle = isDark ? "#4a3f54" : "#807a6f"
+    rtCtx.fillRect(0, 0, 128, 128)
+    for (let i = 0; i < 65; i++) {
+      const rx = (i * 71 + 17) % 128
+      const ry = (i * 43 + 29) % 128
+      const rr = 6 + (i % 5) * 4.5
+      rtCtx.fillStyle = isDark
+        ? i % 3 === 0 ? "rgba(96,80,112,0.28)" : "rgba(42,34,52,0.34)"
+        : i % 3 === 0 ? "rgba(164,158,144,0.26)" : "rgba(92,86,76,0.24)"
+      rtCtx.beginPath()
+      rtCtx.arc(rx, ry, rr, 0, Math.PI * 2)
+      rtCtx.fill()
+    }
+    const rockTex = new THREE.CanvasTexture(rockTexCanvas)
+    rockTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(rockTex)
+    const boulderMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: rockTex,
+        roughness: 0.92,
+        metalness: 0.03,
+      })
+    )
+    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.45, 1))
+    const mossCapGeo = trackGeo(new THREE.SphereGeometry(0.36, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52))
     const rockClusters: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; ry: number; moss: boolean }> = [
       // Inner pedestal rim flanks
       { x: -4.22, y: 0.12, z: 2.38, sx: 1.05, sy: 0.62, sz: 0.88, ry: 0.6, moss: true },
@@ -1114,18 +1141,18 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       { x: 5.58, y: -0.18, z: -4.65, sx: 1.8, sy: 1.02, sz: 1.45, ry: -1.1, moss: true },
     ]
     rockClusters.forEach((r) => {
-      const rock = new THREE.Mesh(rockGeo, stoneMat)
+      const rock = new THREE.Mesh(rockGeo, boulderMat)
       rock.position.set(r.x, r.y, r.z)
       rock.scale.set(r.sx, r.sy, r.sz)
-      rock.rotation.set(0.1, r.ry, -0.05)
+      rock.rotation.set(0.08, r.ry, -0.04)
       rock.castShadow = config.shadows
       rock.receiveShadow = true
       scene.add(rock)
 
       if (r.moss) {
         const moss = new THREE.Mesh(mossCapGeo, mossMat)
-        moss.position.set(r.x, r.y + r.sy * 0.34, r.z)
-        moss.scale.set(r.sx * 0.92, 0.8, r.sz * 0.88)
+        moss.position.set(r.x, r.y + r.sy * 0.12, r.z)
+        moss.scale.set(r.sx * 1.08, r.sy * 0.88, r.sz * 1.05)
         moss.rotation.y = r.ry
         moss.receiveShadow = true
         scene.add(moss)
@@ -1620,19 +1647,53 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         scene.add(groveGroup)
       })
     } else {
-      // Yūrei: gnarled dark shrine pines, twisted dead silhouettes & low drifting mist
+      // Yūrei: gnarled dark shrine pines with painted pine-bough alpha-cards & low drifting mist
       const darkBarkMat = trackMat(
         new THREE.MeshStandardMaterial({ color: 0x4a374e, roughness: 0.9, metalness: 0.08 })
       )
-      const pineDarkMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x342442, roughness: 0.88, metalness: 0.05 })
+      const pCardCanvas = document.createElement("canvas")
+      pCardCanvas.width = 256
+      pCardCanvas.height = 192
+      const pcCtx = pCardCanvas.getContext("2d")!
+      pcCtx.clearRect(0, 0, 256, 192)
+      const pineNeedleCols = ["#241830", "#34203e", "#4d2239", "#3c1f35"]
+      for (let i = 0; i < 42; i++) {
+        const cx = 36 + ((i * 53) % 184)
+        const cy = 62 + ((i * 37) % 88) - Math.abs(cx - 128) * 0.14
+        const nCount = 7
+        for (let n = 0; n < nCount; n++) {
+          const ang = -Math.PI + (n / (nCount - 1)) * Math.PI + (i % 3 - 1) * 0.12
+          const len = 18 + (i % 4) * 7
+          pcCtx.strokeStyle = pineNeedleCols[(i + n) % pineNeedleCols.length]
+          pcCtx.lineWidth = 4.2
+          pcCtx.lineCap = "round"
+          pcCtx.beginPath()
+          pcCtx.moveTo(cx, cy)
+          pcCtx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len * 0.72)
+          pcCtx.stroke()
+        }
+      }
+      const pineCardTex = new THREE.CanvasTexture(pCardCanvas)
+      pineCardTex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(pineCardTex)
+      const pineCardMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          map: pineCardTex,
+          alphaTest: 0.34,
+          side: THREE.DoubleSide,
+          roughness: 0.86,
+        })
       )
-      const pineCrimsonMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x5c243a, roughness: 0.86, metalness: 0.08 })
-      )
-      const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.27, 3.25, 6))
-      const limbGeo = trackGeo(new THREE.CylinderGeometry(0.035, 0.1, 1.85, 5))
-      const tierGeo = trackGeo(new THREE.ConeGeometry(1.15, 1.05, 6))
+      const pineBoughGeo = trackGeo(new THREE.PlaneGeometry(2.6, 1.8))
+
+      const trunkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.05, 0),
+        new THREE.Vector3(0.14, 1.0, 0.06),
+        new THREE.Vector3(-0.12, 2.05, -0.08),
+        new THREE.Vector3(0.1, 3.15, 0.05),
+      ])
+      const trunkGeo = trackGeo(new THREE.TubeGeometry(trunkCurve, 9, 0.17, 6, false))
+      const limbGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.095, 1.85, 5))
 
       treePositions.forEach((tp, idx) => {
         const tree = new THREE.Group()
@@ -1641,8 +1702,6 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         tree.scale.setScalar(tp.scale)
 
         const trunk = new THREE.Mesh(trunkGeo, darkBarkMat)
-        trunk.position.y = 1.6
-        trunk.rotation.z = tp.lean * 1.4
         trunk.castShadow = config.shadows
         trunk.receiveShadow = true
         tree.add(trunk)
@@ -1667,18 +1726,19 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         tree.add(limbC)
 
         const foliage = new THREE.Group()
-        const tiers = [
-          { y: 2.95, s: 1.08, x: -0.18, mat: pineDarkMat },
-          { y: 3.68, s: 0.86, x: 0.1, mat: pineCrimsonMat },
-          { y: 4.28, s: 0.58, x: -0.05, mat: pineDarkMat },
-        ]
-        tiers.forEach((tr) => {
-          const cone = new THREE.Mesh(tierGeo, tr.mat)
-          cone.position.set(tr.x, tr.y, 0)
-          cone.scale.set(tr.s, 0.88, tr.s * 0.94)
-          cone.rotation.y = idx * 0.6
-          cone.castShadow = config.shadows
-          foliage.add(cone)
+        ;[
+          { x: -0.25, y: 2.85, z: 0.0, ry: 0.2, s: 1.08 },
+          { x: -0.25, y: 2.88, z: 0.0, ry: 1.75, s: 1.05 },
+          { x: 0.25, y: 3.45, z: -0.12, ry: 0.9, s: 0.92 },
+          { x: 0.25, y: 3.48, z: -0.12, ry: 2.45, s: 0.88 },
+          { x: 0.02, y: 4.02, z: 0.08, ry: -0.5, s: 0.74 },
+        ].forEach((tr) => {
+          const bCard = new THREE.Mesh(pineBoughGeo, pineCardMat)
+          bCard.position.set(tr.x, tr.y, tr.z)
+          bCard.rotation.set(-0.22, tr.ry, 0)
+          bCard.scale.setScalar(tr.s)
+          bCard.castShadow = config.shadows
+          foliage.add(bCard)
         })
         tree.add(foliage)
         scene.add(tree)
@@ -1948,116 +2008,205 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         if (bInst.instanceColor) bInst.instanceColor.needsUpdate = true
         scene.add(bInst, bLeafA, bLeafB)
       } else {
-        // Yūrei: Instanced brooding dark shrine pines (3 draw calls total)
-        const fTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.25, 3.4, 5))
+        // Yūrei Outer Forest: Instanced dark pine silhouettes using painted pine-needle alpha-cards
+        const oPineCanvas = document.createElement("canvas")
+        oPineCanvas.width = 256
+        oPineCanvas.height = 192
+        const opCtx = oPineCanvas.getContext("2d")!
+        opCtx.clearRect(0, 0, 256, 192)
+        const opCols = ["#241830", "#3a1f36", "#4f2238", "#2d1d3c"]
+        for (let i = 0; i < 42; i++) {
+          const cx = 36 + ((i * 53) % 184)
+          const cy = 62 + ((i * 37) % 88) - Math.abs(cx - 128) * 0.14
+          for (let n = 0; n < 7; n++) {
+            const ang = -Math.PI + (n / 6) * Math.PI + (i % 3 - 1) * 0.12
+            const len = 18 + (i % 4) * 7
+            opCtx.strokeStyle = opCols[(i + n) % opCols.length]
+            opCtx.lineWidth = 4.2
+            opCtx.lineCap = "round"
+            opCtx.beginPath()
+            opCtx.moveTo(cx, cy)
+            opCtx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len * 0.72)
+            opCtx.stroke()
+          }
+        }
+        const oPineTex = new THREE.CanvasTexture(oPineCanvas)
+        oPineTex.colorSpace = THREE.SRGBColorSpace
+        disposables.push(oPineTex)
+
+        const fTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.24, 3.4, 6))
         const fTrunkMat = trackMat(
           new THREE.MeshStandardMaterial({ color: 0x3b2c42, roughness: 0.92, metalness: 0.05 })
         )
         const fTrunkInst = new THREE.InstancedMesh(fTrunkGeo, fTrunkMat, forestTreeCoords.length)
 
-        const fConeGeo = trackGeo(new THREE.ConeGeometry(1.38, 2.1, 6))
-        const fConeMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04 })
+        const fPineCardGeo = trackGeo(new THREE.PlaneGeometry(3.2, 2.2))
+        const fPineCardMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: oPineTex,
+            alphaTest: 0.34,
+            side: THREE.DoubleSide,
+            roughness: 0.86,
+          })
         )
-        const fLowerCone = new THREE.InstancedMesh(fConeGeo, fConeMat, forestTreeCoords.length)
-        const fUpperCone = new THREE.InstancedMesh(fConeGeo, fConeMat, forestTreeCoords.length)
-        const pinePalette = [0x2a1d36, 0x3b1f33, 0x262038, 0x4c2135]
+        const fPineA = new THREE.InstancedMesh(fPineCardGeo, fPineCardMat, forestTreeCoords.length)
+        const fPineB = new THREE.InstancedMesh(fPineCardGeo, fPineCardMat, forestTreeCoords.length)
+        const fPineTop = new THREE.InstancedMesh(fPineCardGeo, fPineCardMat, forestTreeCoords.length)
+        const pineTints = [0xffffff, 0xe8d0f0, 0xf2c6d4, 0xd8c8e8]
 
         forestTreeCoords.forEach((tc, idx) => {
           instDummy.position.set(tc.x, -0.45 + 1.65 * tc.scale, tc.z)
-          instDummy.rotation.set(0, tc.rotY, (seededRand(idx * 9) - 0.5) * 0.16)
+          instDummy.rotation.set(0, tc.rotY, (seededRand(idx * 9) - 0.5) * 0.14)
           instDummy.scale.set(tc.scale, tc.scale * 1.05, tc.scale)
           instDummy.updateMatrix()
           fTrunkInst.setMatrixAt(idx, instDummy.matrix)
 
-          instDummy.position.set(tc.x, -0.45 + 3.15 * tc.scale, tc.z)
-          instDummy.rotation.set(0, tc.rotY, 0)
-          instDummy.scale.set(tc.scale * 1.15, tc.scale * 1.02, tc.scale * 1.15)
+          instDummy.position.set(tc.x, -0.45 + 2.95 * tc.scale, tc.z)
+          instDummy.rotation.set(-0.2, tc.rotY, 0)
+          instDummy.scale.setScalar(tc.scale * 1.12)
           instDummy.updateMatrix()
-          fLowerCone.setMatrixAt(idx, instDummy.matrix)
-          instColor.setHex(pinePalette[idx % pinePalette.length])
-          fLowerCone.setColorAt(idx, instColor)
+          fPineA.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(pineTints[idx % pineTints.length])
+          fPineA.setColorAt(idx, instColor)
 
-          instDummy.position.set(tc.x, -0.45 + 4.35 * tc.scale, tc.z)
-          instDummy.rotation.set(0, tc.rotY + 0.5, 0)
-          instDummy.scale.set(tc.scale * 0.78, tc.scale * 0.88, tc.scale * 0.78)
+          instDummy.position.set(tc.x, -0.45 + 3.05 * tc.scale, tc.z)
+          instDummy.rotation.set(-0.18, tc.rotY + Math.PI * 0.5, 0)
+          instDummy.scale.setScalar(tc.scale * 1.08)
           instDummy.updateMatrix()
-          fUpperCone.setMatrixAt(idx, instDummy.matrix)
-          instColor.setHex(pinePalette[(idx + 1) % pinePalette.length])
-          fUpperCone.setColorAt(idx, instColor)
+          fPineB.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(pineTints[(idx + 1) % pineTints.length])
+          fPineB.setColorAt(idx, instColor)
+
+          instDummy.position.set(tc.x, -0.45 + 3.95 * tc.scale, tc.z)
+          instDummy.rotation.set(-0.24, tc.rotY + 0.65, 0)
+          instDummy.scale.setScalar(tc.scale * 0.78)
+          instDummy.updateMatrix()
+          fPineTop.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(pineTints[(idx + 2) % pineTints.length])
+          fPineTop.setColorAt(idx, instColor)
         })
         fTrunkInst.instanceMatrix.needsUpdate = true
-        fLowerCone.instanceMatrix.needsUpdate = true
-        fUpperCone.instanceMatrix.needsUpdate = true
-        if (fLowerCone.instanceColor) fLowerCone.instanceColor.needsUpdate = true
-        if (fUpperCone.instanceColor) fUpperCone.instanceColor.needsUpdate = true
-        scene.add(fTrunkInst, fLowerCone, fUpperCone)
+        fPineA.instanceMatrix.needsUpdate = true
+        fPineB.instanceMatrix.needsUpdate = true
+        fPineTop.instanceMatrix.needsUpdate = true
+        if (fPineA.instanceColor) fPineA.instanceColor.needsUpdate = true
+        if (fPineB.instanceColor) fPineB.instanceColor.needsUpdate = true
+        if (fPineTop.instanceColor) fPineTop.instanceColor.needsUpdate = true
+        scene.add(fTrunkInst, fPineA, fPineB, fPineTop)
       }
     }
 
-    // Instanced low-poly garden shrubs & azaleas circling pedestal flanks & forest floor
-    const shrubCount = config.shadows ? 34 : 22
-    const shrubGeo = trackGeo(new THREE.DodecahedronGeometry(0.55, 0))
+    // ── Painterly Alpha-Card Shrubs, Azaleas, Grass Blades & Wildflowers / Higanbana ──
+    // 1) Painted Shrub / Azalea Bush Card Texture (replaces blocky dodecahedron bushes)
+    const shCanvas = document.createElement("canvas")
+    shCanvas.width = 256
+    shCanvas.height = 192
+    const shCtx = shCanvas.getContext("2d")!
+    shCtx.clearRect(0, 0, 256, 192)
+    const leafColors = isDark
+      ? ["#201a2e", "#2d213a", "#3d2238", "#4f2640"]
+      : ["#3f6632", "#568244", "#709f56", "#8db96c"]
+    // Base leafy rounded clusters
+    for (let i = 0; i < 48; i++) {
+      const lx = 34 + ((i * 59) % 188)
+      const normX = (lx - 128) / 96
+      const maxH = 112 * Math.max(0.25, 1 - normX * normX * 0.82)
+      const ly = 180 - seededRand(i * 19 + 3) * maxH
+      const lr = 16 + (i % 4) * 5.5
+      shCtx.fillStyle = ly < 118 ? leafColors[3] : ly < 145 ? leafColors[2] : leafColors[i % 2]
+      shCtx.beginPath()
+      shCtx.ellipse(lx, ly, lr * 1.15, lr * 0.85, (i % 5 - 2) * 0.25, 0, Math.PI * 2)
+      shCtx.fill()
+    }
+    const shrubCardTex = new THREE.CanvasTexture(shCanvas)
+    shrubCardTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(shrubCardTex)
+
+    const shrubCount = config.shadows ? 36 : 24
+    const shrubGeo = trackGeo(new THREE.PlaneGeometry(1.65, 1.15))
     const shrubMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({
+        map: shrubCardTex,
+        alphaTest: 0.36,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+      })
     )
-    const shrubInst = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount)
-    const shrubPalette = isDark
-      ? [0x292336, 0x382034, 0x242a34]
-      : [0x61874e, 0x749c5e, 0x557845, 0xd88fa4]
+    const shrubCardA = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount)
+    const shrubCardB = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount)
+    const shrubTints = isDark
+      ? [0xffffff, 0xe2cce8, 0xf0cad8]
+      : [0xffffff, 0xf4ffe8, 0xeef6de, 0xffd0de]
     let placedShrubs = 0
-    for (let i = 0; i < 120 && placedShrubs < shrubCount; i++) {
+    for (let i = 0; i < 140 && placedShrubs < shrubCount; i++) {
       const ang = (i / 36) * Math.PI * 2 + seededRand(i * 29) * 0.35
       const rad = 7.9 + seededRand(i * 31 + 2) * 11.2
       const sx = Math.cos(ang) * rad
       const sz = Math.sin(ang) * rad
       if (isReservedCorridor(sx, sz)) continue
-      const sc = 0.68 + seededRand(i * 37) * 0.72
-      instDummy.position.set(sx, -0.45 + 0.24 * sc, sz)
-      instDummy.rotation.set(0.1, seededRand(i * 41) * Math.PI, 0)
-      instDummy.scale.set(sc * 1.25, sc * 0.66, sc * 1.15)
+      const sc = 0.68 + seededRand(i * 37) * 0.65
+      const ry = seededRand(i * 41) * Math.PI
+      const tint = !isDark && seededRand(i * 43) < 0.24 ? shrubTints[3] : shrubTints[placedShrubs % 3]
+
+      instDummy.position.set(sx, -0.45 + 0.42 * sc, sz)
+      instDummy.rotation.set(0, ry, 0)
+      instDummy.scale.setScalar(sc)
       instDummy.updateMatrix()
-      shrubInst.setMatrixAt(placedShrubs, instDummy.matrix)
-      // Mix subtle pink azalea bushes only ~20% of the time in Hanami
-      const cIdx = !isDark && seededRand(i * 43) < 0.22 ? 3 : placedShrubs % 3
-      instColor.setHex(shrubPalette[cIdx])
-      shrubInst.setColorAt(placedShrubs, instColor)
+      shrubCardA.setMatrixAt(placedShrubs, instDummy.matrix)
+      instColor.setHex(tint)
+      shrubCardA.setColorAt(placedShrubs, instColor)
+
+      instDummy.rotation.set(0, ry + Math.PI * 0.5, 0)
+      instDummy.updateMatrix()
+      shrubCardB.setMatrixAt(placedShrubs, instDummy.matrix)
+      shrubCardB.setColorAt(placedShrubs, instColor)
       placedShrubs++
     }
-    shrubInst.count = placedShrubs
-    shrubInst.instanceMatrix.needsUpdate = true
-    if (shrubInst.instanceColor) shrubInst.instanceColor.needsUpdate = true
-    scene.add(shrubInst)
+    shrubCardA.count = placedShrubs
+    shrubCardB.count = placedShrubs
+    shrubCardA.instanceMatrix.needsUpdate = true
+    shrubCardB.instanceMatrix.needsUpdate = true
+    if (shrubCardA.instanceColor) shrubCardA.instanceColor.needsUpdate = true
+    if (shrubCardB.instanceColor) shrubCardB.instanceColor.needsUpdate = true
+    scene.add(shrubCardA, shrubCardB)
 
-    // Instanced grass tufts & wildflowers (Hanami sakura petals / Yūrei glowing Higanbana spider-lilies!)
-    const tuftCount = config.shadows ? 90 : 52
-    const tuftGeo = trackGeo(new THREE.ConeGeometry(0.12, 0.34, 4))
+    // 2) Painted Curved Grass Blade Fan Texture (replaces sharp triangle cones)
+    const grCanvas = document.createElement("canvas")
+    grCanvas.width = 128
+    grCanvas.height = 128
+    const grCtx = grCanvas.getContext("2d")!
+    grCtx.clearRect(0, 0, 128, 128)
+    const bladeCols = isDark
+      ? ["#262235", "#362c47", "#48344c"]
+      : ["#4d783c", "#6c9954", "#8db568"]
+    for (let i = 0; i < 11; i++) {
+      const baseX = 28 + (i / 10) * 72
+      const lean = (i - 5) * 6.5
+      const topY = 22 + Math.abs(i - 5) * 7 + (i % 2) * 10
+      grCtx.fillStyle = bladeCols[i % bladeCols.length]
+      grCtx.beginPath()
+      grCtx.moveTo(baseX - 4, 126)
+      grCtx.quadraticCurveTo(baseX + lean * 0.35, 76, baseX + lean, topY)
+      grCtx.quadraticCurveTo(baseX + lean * 0.45 + 3, 82, baseX + 4, 126)
+      grCtx.closePath()
+      grCtx.fill()
+    }
+    const grassCardTex = new THREE.CanvasTexture(grCanvas)
+    grassCardTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(grassCardTex)
+
+    const tuftCount = config.shadows ? 86 : 48
+    const tuftGeo = trackGeo(new THREE.PlaneGeometry(0.68, 0.56))
     const tuftMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x353042 : 0x6f9454,
-        roughness: 0.9,
+        map: grassCardTex,
+        alphaTest: 0.34,
+        side: THREE.DoubleSide,
+        roughness: 0.85,
       })
     )
-    const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount)
-    const flowerCount = config.shadows ? 68 : 38
-    const flowerGeo = trackGeo(new THREE.OctahedronGeometry(isDark ? 0.13 : 0.11, 0))
-    const flowerMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: isDark ? 0xff4048 : 0xffffff,
-        emissive: isDark ? 0xdc2626 : 0xf4a8b8,
-        emissiveIntensity: isDark ? 1.1 : 0.18,
-        roughness: 0.6,
-      })
-    )
-    const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount)
-    const stemInst = isDark
-      ? new THREE.InstancedMesh(
-          trackGeo(new THREE.CylinderGeometry(0.016, 0.022, 0.34, 4)),
-          trackMat(new THREE.MeshStandardMaterial({ color: 0x262932, roughness: 0.9 })),
-          flowerCount
-        )
-      : null
-    const hanamiFlowerPalette = [0xfde2e8, 0xf7a8be, 0xfff5d6]
+    const tuftA = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount)
+    const tuftB = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount)
     let placedTufts = 0
     for (let i = 0; i < 200 && placedTufts < tuftCount; i++) {
       const ang = seededRand(i * 47 + 3) * Math.PI * 2
@@ -2065,18 +2214,111 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const gx = Math.cos(ang) * rad
       const gz = Math.sin(ang) * rad
       if (isReservedCorridor(gx, gz)) continue
-      const gs = 0.72 + seededRand(i * 59) * 0.75
-      instDummy.position.set(gx, -0.45 + 0.15 * gs, gz)
-      instDummy.rotation.set(0, seededRand(i * 61) * Math.PI, (seededRand(i * 67) - 0.5) * 0.22)
-      instDummy.scale.set(gs, gs, gs)
+      const gs = 0.72 + seededRand(i * 59) * 0.65
+      const ry = seededRand(i * 61) * Math.PI
+      instDummy.position.set(gx, -0.45 + 0.24 * gs, gz)
+      instDummy.rotation.set(0, ry, 0)
+      instDummy.scale.setScalar(gs)
       instDummy.updateMatrix()
-      tuftInst.setMatrixAt(placedTufts, instDummy.matrix)
+      tuftA.setMatrixAt(placedTufts, instDummy.matrix)
+      instDummy.rotation.set(0, ry + Math.PI * 0.5, 0)
+      instDummy.updateMatrix()
+      tuftB.setMatrixAt(placedTufts, instDummy.matrix)
       placedTufts++
     }
-    tuftInst.count = placedTufts
-    tuftInst.instanceMatrix.needsUpdate = true
-    scene.add(tuftInst)
+    tuftA.count = placedTufts
+    tuftB.count = placedTufts
+    tuftA.instanceMatrix.needsUpdate = true
+    tuftB.instanceMatrix.needsUpdate = true
+    scene.add(tuftA, tuftB)
 
+    // 3) Painterly Wildflower Sprays (Hanami) / Iconic Red Spider-Lilies Higanbana (Yūrei)
+    const flCanvas = document.createElement("canvas")
+    flCanvas.width = 128
+    flCanvas.height = 160
+    const flCtx = flCanvas.getContext("2d")!
+    flCtx.clearRect(0, 0, 128, 160)
+    if (isDark) {
+      // Iconic Tokyo Ghoul Higanbana (curved crimson petals + delicate arching stamens!)
+      flCtx.strokeStyle = "#26232e"
+      flCtx.lineWidth = 4
+      flCtx.beginPath()
+      flCtx.moveTo(64, 158)
+      flCtx.quadraticCurveTo(60, 108, 64, 66)
+      flCtx.stroke()
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2
+        const tipX = 64 + Math.cos(ang) * 44
+        const tipY = 62 + Math.sin(ang) * 28 - 10
+        flCtx.strokeStyle = i % 2 === 0 ? "#ff3848" : "#d91e36"
+        flCtx.lineWidth = 4.2
+        flCtx.lineCap = "round"
+        flCtx.beginPath()
+        flCtx.moveTo(64, 64)
+        flCtx.quadraticCurveTo(64 + Math.cos(ang) * 26, 34, tipX, tipY + 18)
+        flCtx.stroke()
+        // Delicate filament stamen curling further outward
+        flCtx.strokeStyle = "#ff858c"
+        flCtx.lineWidth = 1.6
+        flCtx.beginPath()
+        flCtx.moveTo(64, 62)
+        flCtx.quadraticCurveTo(64 + Math.cos(ang) * 38, 18, 64 + Math.cos(ang) * 52, tipY + 6)
+        flCtx.stroke()
+      }
+      flCtx.fillStyle = "#ff7580"
+      flCtx.beginPath()
+      flCtx.arc(64, 62, 6, 0, Math.PI * 2)
+      flCtx.fill()
+    } else {
+      // Delicate Hanami meadow wildflowers on slender curved stems
+      const stems: Array<[number, number, number, string]> = [
+        [34, 88, 13, "#fff6f8"],
+        [54, 66, 15, "#f9bfd1"],
+        [74, 58, 14, "#fff2cc"],
+        [94, 82, 13, "#f7a8c2"],
+        [64, 96, 12, "#fff8fa"],
+      ]
+      stems.forEach(([fx, fy, r, col]) => {
+        flCtx.strokeStyle = "#4d783c"
+        flCtx.lineWidth = 2.6
+        flCtx.beginPath()
+        flCtx.moveTo(64, 156)
+        flCtx.quadraticCurveTo((64 + fx) * 0.5, (156 + fy) * 0.5, fx, fy)
+        flCtx.stroke()
+        flCtx.fillStyle = col
+        for (let p = 0; p < 5; p++) {
+          flCtx.save()
+          flCtx.translate(fx, fy)
+          flCtx.rotate((p * Math.PI * 2) / 5)
+          flCtx.beginPath()
+          flCtx.ellipse(0, -r * 0.52, r * 0.36, r * 0.52, 0, 0, Math.PI * 2)
+          flCtx.fill()
+          flCtx.restore()
+        }
+        flCtx.fillStyle = "#e688a6"
+        flCtx.beginPath()
+        flCtx.arc(fx, fy, r * 0.24, 0, Math.PI * 2)
+        flCtx.fill()
+      })
+    }
+    const flowerCardTex = new THREE.CanvasTexture(flCanvas)
+    flowerCardTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(flowerCardTex)
+
+    const flowerCount = config.shadows ? 64 : 36
+    const flowerGeo = trackGeo(new THREE.PlaneGeometry(isDark ? 0.62 : 0.72, isDark ? 0.78 : 0.72))
+    const flowerMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: flowerCardTex,
+        alphaTest: 0.32,
+        side: THREE.DoubleSide,
+        emissive: isDark ? 0xdc2626 : 0x3b1220,
+        emissiveIntensity: isDark ? 0.85 : 0.06,
+        roughness: 0.72,
+      })
+    )
+    const flowerA = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount)
+    const flowerB = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount)
     let placedFlowers = 0
     for (let i = 0; i < 180 && placedFlowers < flowerCount; i++) {
       const ang = seededRand(i * 71 + 11) * Math.PI * 2
@@ -2084,34 +2326,23 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const fx = Math.cos(ang) * rad
       const fz = Math.sin(ang) * rad
       if (isReservedCorridor(fx, fz)) continue
-      const fs = 0.75 + seededRand(i * 79) * 0.65
-      if (stemInst) {
-        instDummy.position.set(fx, -0.45 + 0.17 * fs, fz)
-        instDummy.rotation.set(0, 0, 0)
-        instDummy.scale.set(fs, fs, fs)
-        instDummy.updateMatrix()
-        stemInst.setMatrixAt(placedFlowers, instDummy.matrix)
-      }
-      instDummy.position.set(fx, -0.45 + (isDark ? 0.34 : 0.14) * fs, fz)
-      instDummy.rotation.set(0.2, seededRand(i * 83) * Math.PI, 0.15)
-      instDummy.scale.set(fs * 1.15, fs * (isDark ? 0.78 : 0.55), fs * 1.15)
+      const fs = 0.78 + seededRand(i * 79) * 0.55
+      const ry = seededRand(i * 83) * Math.PI
+      instDummy.position.set(fx, -0.45 + (isDark ? 0.36 : 0.32) * fs, fz)
+      instDummy.rotation.set(0, ry, 0)
+      instDummy.scale.setScalar(fs)
       instDummy.updateMatrix()
-      flowerInst.setMatrixAt(placedFlowers, instDummy.matrix)
-      if (!isDark) {
-        instColor.setHex(hanamiFlowerPalette[placedFlowers % hanamiFlowerPalette.length])
-        flowerInst.setColorAt(placedFlowers, instColor)
-      }
+      flowerA.setMatrixAt(placedFlowers, instDummy.matrix)
+      instDummy.rotation.set(0, ry + Math.PI * 0.5, 0)
+      instDummy.updateMatrix()
+      flowerB.setMatrixAt(placedFlowers, instDummy.matrix)
       placedFlowers++
     }
-    flowerInst.count = placedFlowers
-    flowerInst.instanceMatrix.needsUpdate = true
-    if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true
-    scene.add(flowerInst)
-    if (stemInst) {
-      stemInst.count = placedFlowers
-      stemInst.instanceMatrix.needsUpdate = true
-      scene.add(stemInst)
-    }
+    flowerA.count = placedFlowers
+    flowerB.count = placedFlowers
+    flowerA.instanceMatrix.needsUpdate = true
+    flowerB.instanceMatrix.needsUpdate = true
+    scene.add(flowerA, flowerB)
 
     // ── Step 3: Interactive Ground Spirit Lanterns (Awakened by Guide Orb or Click!) ──
     const lanternFootGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.36, 0.16, 6))
