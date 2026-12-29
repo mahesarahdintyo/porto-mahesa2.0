@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 import {
   BookOpen,
+  Crosshair,
   ExternalLink,
   Film,
   Mail,
@@ -214,8 +215,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [webglError, setWebglError] = useState(false)
   const [bellRings, setBellRings] = useState(0)
   const [litLanternCount, setLitLanternCount] = useState(0)
+  const [followOrb, setFollowOrb] = useState(false)
   const [orbHint, setOrbHint] = useState<string | null>(null)
   const playIntroRef = useRef<() => void>(() => {})
+  const followOrbRef = useRef(false)
+  const cutsceneActiveRef = useRef(false)
+  const toggleFollowOrbRef = useRef<(() => void)>(() => {})
+  followOrbRef.current = followOrb
+  cutsceneActiveRef.current = isIntroPlaying
 
   const activeVideoSrc = customVideoUrl || (isDark ? HOME_VIDEO_SOURCES.yurei : HOME_VIDEO_SOURCES.hanami)
   const activePosterSrc = customVideoUrl ? null : HOME_VIDEO_POSTERS[isDark ? "yurei" : "hanami"]
@@ -383,6 +390,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const sphericalTarget = { theta: 0, phi: 1.32, radius: 9.2 }
 
     resetCamRef.current = () => {
+      followOrbRef.current = false
+      setFollowOrb(false)
       camTargetGoal.copy(defaultTarget)
       sphericalTarget.theta = 0
       sphericalTarget.phi = 1.32
@@ -395,12 +404,34 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         sphericalTarget.theta = 0
         sphericalTarget.phi = 1.54
         sphericalTarget.radius = 3.95
+      } else if (followOrbRef.current) {
+        sphericalTarget.phi = 1.24
+        sphericalTarget.radius = 5.8
       } else {
         camTargetGoal.copy(defaultTarget)
         sphericalTarget.theta = 0
         sphericalTarget.phi = 1.32
         sphericalTarget.radius = 9.2
       }
+    }
+
+    toggleFollowOrbRef.current = () => {
+      const next = !followOrbRef.current
+      followOrbRef.current = next
+      setFollowOrb(next)
+      if (next) {
+        sphericalTarget.phi = 1.24
+        sphericalTarget.radius = 5.8
+        setOrbHint("Follow Orb Cam ON · WASD moves relative to view · Press V to exit")
+      } else {
+        camTargetGoal.copy(defaultTarget)
+        sphericalTarget.theta = 0
+        sphericalTarget.phi = 1.32
+        sphericalTarget.radius = 9.2
+        setOrbHint("Sanctuary Cam ON · Click ground to move orb")
+      }
+      playZenSound("wood", isDark)
+      setTimeout(() => setOrbHint(null), 2200)
     }
 
     // ── Lighting ──
@@ -1529,15 +1560,45 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const points = new THREE.Points(pGeo, pMat)
     scene.add(points)
 
-    // ── Interaction: Raycaster for dragging Orb & clicking Bell, plus Orbit Camera ──
+    // ── Click-to-Move Ground Target Ripple Ring (Ala RPG point-and-click feedback) ──
+    const clickRippleMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xff5a5a : 0xf59e0b,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const clickRippleMesh = new THREE.Mesh(
+      trackGeo(new THREE.RingGeometry(0.18, 0.3, 28)),
+      clickRippleMat
+    )
+    clickRippleMesh.rotation.x = -Math.PI / 2
+    clickRippleMesh.visible = false
+    scene.add(clickRippleMesh)
+    let clickRippleAge = 99
+    const spawnClickRipple = (x: number, y: number, z: number) => {
+      clickRippleMesh.position.set(x, y + 0.03, z)
+      clickRippleMesh.scale.setScalar(0.55)
+      clickRippleMesh.visible = true
+      clickRippleMat.opacity = 0.85
+      clickRippleAge = 0
+    }
+    const groundMeshes: THREE.Object3D[] = [pedestal, outerFloor]
+
+    // ── Interaction: Raycaster for dragging Orb, Click-to-Move ground, Bell & Orbit Camera ──
     const raycaster = new THREE.Raycaster()
     const pointerNdc = new THREE.Vector2()
     const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.05)
     const intersectPt = new THREE.Vector3()
 
     let mode: "none" | "orbit" | "dragOrb" = "none"
+    let downX = 0
+    let downY = 0
     let lastX = 0
     let lastY = 0
+    let dragMoved = false
     const keys = new Set<string>()
     const targetOrbPos = orbGroup.position.clone()
 
@@ -1549,8 +1610,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     const onPointerDown = (e: PointerEvent) => {
       updateNdc(e)
+      downX = e.clientX
+      downY = e.clientY
       lastX = e.clientX
       lastY = e.clientY
+      dragMoved = false
       raycaster.setFromCamera(pointerNdc, camera)
 
       // Check Bell click first
@@ -1582,6 +1646,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         if (targetLantern) {
           targetOrbPos.x = THREE.MathUtils.clamp(targetLantern.x, -6.8, 6.8)
           targetOrbPos.z = THREE.MathUtils.clamp(targetLantern.z, -7.0, 7.6)
+          spawnClickRipple(targetLantern.x, -0.45, targetLantern.z)
           playZenSound("flame", isDark)
           setOrbHint("Guiding light to lantern...")
           setTimeout(() => setOrbHint(null), 1200)
@@ -1608,6 +1673,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         const dy = e.clientY - lastY
         lastX = e.clientX
         lastY = e.clientY
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
+          dragMoved = true
+        }
         sphericalTarget.theta -= dx * 0.0065
         sphericalTarget.phi = THREE.MathUtils.clamp(sphericalTarget.phi - dy * 0.005, 0.72, 1.52)
         return
@@ -1638,7 +1706,21 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       renderer.domElement.style.cursor = hitBell || hitOrb || hitLantern || hitScreen ? "pointer" : "grab"
     }
 
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
+      // Short click on courtyard floor = RPG Click-to-Move for the Guide Orb
+      if (mode === "orbit" && !dragMoved && !cutsceneActiveRef.current) {
+        updateNdc(e)
+        raycaster.setFromCamera(pointerNdc, camera)
+        const hits = raycaster.intersectObjects(groundMeshes, false)
+        if (hits.length > 0) {
+          const pt = hits[0].point
+          const gx = THREE.MathUtils.clamp(pt.x, -6.8, 6.8)
+          const gz = THREE.MathUtils.clamp(pt.z, -7.0, 7.6)
+          targetOrbPos.x = gx
+          targetOrbPos.z = gz
+          spawnClickRipple(gx, pt.y, gz)
+        }
+      }
       mode = "none"
       renderer.domElement.style.cursor = "grab"
       setOrbHint(null)
@@ -1648,7 +1730,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       e.preventDefault()
       sphericalTarget.radius = THREE.MathUtils.clamp(
         sphericalTarget.radius + e.deltaY * 0.005,
-        5.4,
+        followOrbRef.current ? 3.8 : 5.4,
         14.0
       )
     }
@@ -1656,6 +1738,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       const k = e.key.toLowerCase()
+      if (k === "v" && !e.repeat) {
+        toggleFollowOrbRef.current()
+        return
+      }
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
         keys.add(k)
       }
@@ -1690,12 +1776,24 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       rafId = requestAnimationFrame(animate)
       const elapsed = clock.getElapsedTime()
 
-      // Smooth keyboard movement for the Spirit Lantern (game-like!)
-      const moveSpd = 0.08
-      if (keys.has("w") || keys.has("arrowup")) targetOrbPos.z -= moveSpd
-      if (keys.has("s") || keys.has("arrowdown")) targetOrbPos.z += moveSpd
-      if (keys.has("a") || keys.has("arrowleft")) targetOrbPos.x -= moveSpd
-      if (keys.has("d") || keys.has("arrowright")) targetOrbPos.x += moveSpd
+      // Camera-relative WASD / Arrow movement so "W" always moves forward along screen view
+      const moveSpd = 0.095
+      let inputFwd = 0
+      let inputRight = 0
+      if (keys.has("w") || keys.has("arrowup")) inputFwd += 1
+      if (keys.has("s") || keys.has("arrowdown")) inputFwd -= 1
+      if (keys.has("a") || keys.has("arrowleft")) inputRight -= 1
+      if (keys.has("d") || keys.has("arrowright")) inputRight += 1
+      if (inputFwd !== 0 || inputRight !== 0) {
+        const len = Math.hypot(inputFwd, inputRight)
+        inputFwd /= len
+        inputRight /= len
+        const sinT = Math.sin(spherical.theta)
+        const cosT = Math.cos(spherical.theta)
+        // Forward from camera -> target on XZ plane is (-sinT, -cosT); right is (cosT, -sinT)
+        targetOrbPos.x += (-sinT * inputFwd + cosT * inputRight) * moveSpd
+        targetOrbPos.z += (-cosT * inputFwd - sinT * inputRight) * moveSpd
+      }
       targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, -6.8, 6.8)
       targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, -7.0, 7.6)
 
@@ -1704,6 +1802,16 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       orbGroup.position.y = 1.05 + Math.sin(elapsed * 2.2) * 0.14
       orbCage.rotation.x += 0.012
       orbCage.rotation.y += 0.018
+
+      // Animate click-to-move ground ripple ring
+      if (clickRippleAge < 0.65) {
+        clickRippleAge += Math.min(0.05, Math.max(0.008, elapsed - lastElapsed))
+        const p = Math.min(1, clickRippleAge / 0.65)
+        const easeOut = 1 - Math.pow(1 - p, 3)
+        clickRippleMesh.scale.setScalar(0.55 + easeOut * 1.65)
+        clickRippleMat.opacity = (1 - p) * 0.85
+        if (p >= 1) clickRippleMesh.visible = false
+      }
 
       // Check proximity awakening for outer Spirit Lanterns
       for (let i = 0; i < reactiveLanterns.length; i++) {
@@ -1802,8 +1910,26 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         veilPlane.visible = false
       }
 
+      // Dynamic Camera Target: Cutscene -> Follow Orb POV -> Soft Look-Ahead Hybrid
+      if (!cutsceneActiveRef.current) {
+        if (followOrbRef.current) {
+          camTargetGoal.set(
+            orbGroup.position.x,
+            0.95,
+            orbGroup.position.z
+          )
+        } else {
+          // Soft Look-Ahead Follow: gently leans 35% toward the orb so outer lanterns stay visible
+          camTargetGoal.set(
+            THREE.MathUtils.clamp(orbGroup.position.x * 0.36, -2.5, 2.5),
+            1.85 - Math.max(0, orbGroup.position.z - 2.0) * 0.06,
+            THREE.MathUtils.clamp(orbGroup.position.z * 0.34, -2.6, 2.6)
+          )
+        }
+      }
+
       // Smooth damped camera orbit & cutscene focus zoom
-      camTarget.lerp(camTargetGoal, 0.065)
+      camTarget.lerp(camTargetGoal, followOrbRef.current ? 0.095 : 0.065)
       spherical.theta += (sphericalTarget.theta - spherical.theta) * 0.065
       spherical.phi += (sphericalTarget.phi - spherical.phi) * 0.065
       spherical.radius += (sphericalTarget.radius - spherical.radius) * 0.065
@@ -2143,6 +2269,32 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         {config.useWebGL && !webglError && (
           <button
             type="button"
+            onClick={() => toggleFollowOrbRef.current()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[10px] font-mono font-bold backdrop-blur-md transition-all hover:scale-105 cursor-pointer"
+            style={{
+              borderColor: followOrb ? accent : borderCol,
+              background: followOrb
+                ? accent
+                : isDark
+                  ? "rgba(14,9,12,0.78)"
+                  : "rgba(255,250,242,0.85)",
+              color: followOrb ? "#ffffff" : accentText,
+              boxShadow: followOrb
+                ? isDark
+                  ? "0 0 16px rgba(239,68,68,0.4)"
+                  : "0 0 14px rgba(178,58,46,0.32)"
+                : "none",
+            }}
+            title="Toggle Follow Orb Camera (Shortcut: V)"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{followOrb ? "Following Orb" : "Follow Orb"}</span>
+          </button>
+        )}
+
+        {config.useWebGL && !webglError && (
+          <button
+            type="button"
             onClick={() => {
               resetCamRef.current?.()
               playZenSound("wood", isDark)
@@ -2292,7 +2444,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           >
             <Move className="w-3 h-3 shrink-0" />
             <span>
-              {orbHint || "Click screen: intro · Drag: orbit · Orb/WASD: light lanterns · Click bell"}
+              {orbHint || "Click floor / lanterns to move orb · WASD · V: Follow Orb Cam · Drag: orbit"}
             </span>
           </div>
         </div>
