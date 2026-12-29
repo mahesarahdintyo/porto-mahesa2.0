@@ -1156,39 +1156,330 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       { x: 4.55, z: -6.05, scale: 0.92, rotY: -0.8, lean: -0.05 },
     ]
 
+    // Shared painterly anime foliage texture builders (Hanami: Option A + C)
+    let sakuraCardTex: THREE.CanvasTexture | null = null
+    let weepingStrandTex: THREE.CanvasTexture | null = null
+    let bambooSprayTex: THREE.CanvasTexture | null = null
+
     if (!isDark) {
-      // Hanami: low-poly Sakura blossom trees + swaying bamboo groves
+      // 1) Painterly cherry blossom cluster card (hundreds of tiny 5-petal blooms + sunlit highlights)
+      const sCanvas = document.createElement("canvas")
+      sCanvas.width = 256
+      sCanvas.height = 256
+      const sCtx = sCanvas.getContext("2d")!
+      sCtx.clearRect(0, 0, 256, 256)
+
+      // Delicate inner dark cherry twigs
+      sCtx.strokeStyle = "#5c3b38"
+      sCtx.lineCap = "round"
+      ;[
+        [128, 224, 96, 152, 58, 108],
+        [128, 224, 158, 148, 198, 104],
+        [128, 176, 128, 118, 126, 62],
+      ].forEach(([x0, y0, cx, cy, x1, y1], ti) => {
+        sCtx.lineWidth = ti === 2 ? 3.5 : 4.2
+        sCtx.beginPath()
+        sCtx.moveTo(x0, y0)
+        sCtx.quadraticCurveTo(cx, cy, x1, y1)
+        sCtx.stroke()
+      })
+
+      const drawSakuraBloom = (
+        ctx: CanvasRenderingContext2D,
+        bx: number,
+        by: number,
+        r: number,
+        rot: number,
+        petalFill: string,
+        coreFill: string
+      ) => {
+        ctx.save()
+        ctx.translate(bx, by)
+        ctx.rotate(rot)
+        ctx.fillStyle = petalFill
+        for (let p = 0; p < 5; p++) {
+          ctx.save()
+          ctx.rotate((p * Math.PI * 2) / 5)
+          ctx.beginPath()
+          ctx.ellipse(0, -r * 0.56, r * 0.38, r * 0.54, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.restore()
+        }
+        ctx.fillStyle = coreFill
+        ctx.beginPath()
+        ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.restore()
+      }
+
+      // Soft cloudy under-mass so blossoms stay plush from a distance
+      const puffCenters = [
+        [128, 124, 62, "rgba(232,140,168,0.88)"],
+        [82, 136, 48, "rgba(238,154,180,0.86)"],
+        [174, 134, 48, "rgba(230,136,164,0.86)"],
+        [104, 88, 44, "rgba(246,184,202,0.88)"],
+        [154, 86, 44, "rgba(246,184,202,0.88)"],
+        [128, 68, 38, "rgba(255,218,228,0.9)"],
+      ] as const
+      puffCenters.forEach(([px, py, pr, col]) => {
+        const g = sCtx.createRadialGradient(px, py - pr * 0.18, pr * 0.1, px, py, pr)
+        g.addColorStop(0, col)
+        g.addColorStop(0.76, col)
+        g.addColorStop(1, "rgba(245,172,194,0)")
+        sCtx.fillStyle = g
+        sCtx.beginPath()
+        sCtx.arc(px, py, pr, 0, Math.PI * 2)
+        sCtx.fill()
+      })
+
+      // Paint 64 crisp layered 5-petal blooms (deeper rose underneath, luminous white-pink on top)
+      for (let i = 0; i < 64; i++) {
+        const a = ((i * 137.508) * Math.PI) / 180
+        const rad = Math.sqrt(i / 64) * 86
+        const bx = 128 + Math.cos(a) * rad * 1.1
+        const by = 118 + Math.sin(a) * rad * 0.86
+        const r = 10 + (i % 4) * 2.8
+        const isTop = by < 122
+        const fill =
+          by > 150
+            ? "#e884a3"
+            : isTop && i % 2 === 0
+              ? "#fff3f7"
+              : i % 3 === 0
+                ? "#f9c6d6"
+                : "#f4a3bd"
+        const core = isTop ? "#e06d8f" : "#c74e74"
+        drawSakuraBloom(sCtx, bx, by, r, i * 0.9, fill, core)
+      }
+      sakuraCardTex = new THREE.CanvasTexture(sCanvas)
+      sakuraCardTex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(sakuraCardTex)
+
+      // 2) Weeping Shidarezakura cascading blossom strands (Option C accent!)
+      const wCanvas = document.createElement("canvas")
+      wCanvas.width = 128
+      wCanvas.height = 256
+      const wCtx = wCanvas.getContext("2d")!
+      wCtx.clearRect(0, 0, 128, 256)
+      const strandXs = [22, 46, 68, 90, 108]
+      strandXs.forEach((sx, si) => {
+        const maxLen = 148 + ((si * 43) % 88)
+        // Thin trailing stem
+        wCtx.strokeStyle = "rgba(110, 68, 66, 0.72)"
+        wCtx.lineWidth = 1.6
+        wCtx.beginPath()
+        wCtx.moveTo(sx, 6)
+        wCtx.quadraticCurveTo(sx + Math.sin(si * 2.1) * 8, maxLen * 0.5, sx + (si % 2 === 0 ? -4 : 5), maxLen)
+        wCtx.stroke()
+        // Cascading petals tapering down the strand
+        const steps = 11 + (si % 4)
+        for (let k = 0; k < steps; k++) {
+          const t = k / steps
+          const py = 12 + t * (maxLen - 12)
+          const px = sx + Math.sin(t * 5.2 + si * 1.4) * 5.5
+          const pr = (1 - t * 0.52) * (9.5 + (k % 2) * 2.5)
+          const pFill = k % 3 === 0 ? "#fff4f7" : k % 2 === 0 ? "#fac4d4" : "#f099b6"
+          drawSakuraBloom(wCtx, px, py, pr, k * 1.1 + si, pFill, "#d65d82")
+        }
+      })
+      weepingStrandTex = new THREE.CanvasTexture(wCanvas)
+      weepingStrandTex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(weepingStrandTex)
+
+      // 3) Feathery pointed Bamboo leaf spray card (zero triangular cones!)
+      const bCanvas = document.createElement("canvas")
+      bCanvas.width = 256
+      bCanvas.height = 256
+      const bCtx = bCanvas.getContext("2d")!
+      bCtx.clearRect(0, 0, 256, 256)
+
+      // Slender branching twig base at bottom-center (128, 240)
+      bCtx.strokeStyle = "#486b3a"
+      bCtx.lineWidth = 3.2
+      bCtx.lineCap = "round"
+      const twigs = [
+        [128, 242, 118, 170, 82, 92],
+        [128, 242, 138, 178, 180, 102],
+        [128, 200, 128, 128, 128, 42],
+        [118, 178, 86, 152, 42, 132],
+        [138, 182, 174, 158, 214, 144],
+      ]
+      twigs.forEach(([x0, y0, cx, cy, x1, y1]) => {
+        bCtx.beginPath()
+        bCtx.moveTo(x0, y0)
+        bCtx.quadraticCurveTo(cx, cy, x1, y1)
+        bCtx.stroke()
+      })
+
+      const drawBambooBlade = (
+        ctx: CanvasRenderingContext2D,
+        x: number,
+        y: number,
+        len: number,
+        wid: number,
+        ang: number,
+        col: string
+      ) => {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(ang)
+        ctx.fillStyle = col
+        ctx.beginPath()
+        ctx.moveTo(0, 0)
+        ctx.quadraticCurveTo(len * 0.35, -wid, len, 0)
+        ctx.quadraticCurveTo(len * 0.35, wid, 0, 0)
+        ctx.closePath()
+        ctx.fill()
+        // Subtle sunlit center vein
+        ctx.strokeStyle = "rgba(218, 242, 178, 0.35)"
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(4, 0)
+        ctx.lineTo(len * 0.85, 0)
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      const bladePalette = ["#3f6934", "#558547", "#6f9f58", "#84b266"]
+      const blades: Array<[number, number, number, number, number, number]> = [
+        // Left spray
+        [86, 104, 62, 10, -2.5, 0],
+        [94, 118, 68, 10.5, -2.85, 1],
+        [100, 138, 58, 9.5, -2.2, 2],
+        [72, 138, 60, 9.5, 3.02, 1],
+        [62, 132, 54, 8.5, -2.65, 3],
+        [110, 158, 56, 9, -2.95, 0],
+        // Right spray
+        [170, 112, 64, 10, -0.58, 0],
+        [164, 126, 68, 10.5, -0.22, 1],
+        [156, 146, 58, 9.5, -0.88, 2],
+        [184, 146, 62, 9.5, 0.14, 1],
+        [192, 140, 54, 8.5, -0.35, 3],
+        [146, 162, 56, 9, 0.08, 0],
+        // Center upward feathery crown
+        [128, 72, 62, 9.5, -1.78, 2],
+        [128, 72, 58, 9.5, -1.32, 3],
+        [128, 96, 66, 10.5, -2.05, 1],
+        [128, 96, 64, 10.5, -1.05, 0],
+        [128, 124, 62, 10, -2.35, 2],
+        [128, 124, 60, 10, -0.78, 1],
+        [124, 152, 52, 8.5, -2.6, 3],
+        [132, 154, 52, 8.5, -0.45, 2],
+        [128, 56, 52, 8, -1.56, 3],
+      ]
+      blades.forEach(([x, y, len, wid, ang, ci]) => {
+        drawBambooBlade(bCtx, x, y, len, wid, ang, bladePalette[ci])
+      })
+      bambooSprayTex = new THREE.CanvasTexture(bCanvas)
+      bambooSprayTex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(bambooSprayTex)
+    }
+
+    if (!isDark && sakuraCardTex && weepingStrandTex && bambooSprayTex) {
+      // Hanami Option A + C: Sculpted curving Sakura trees with painterly blossom cards + weeping drapes!
       const barkMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x5c4338, roughness: 0.94, metalness: 0.02 })
+        new THREE.MeshStandardMaterial({ color: 0x523930, roughness: 0.94, metalness: 0.02 })
       )
-      const blossomLightMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0xfde2e8, roughness: 0.85, metalness: 0.0 })
+      const sakuraCardMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          map: sakuraCardTex,
+          alphaTest: 0.36,
+          side: THREE.DoubleSide,
+          roughness: 0.78,
+          metalness: 0.0,
+          emissive: 0x3b1220,
+          emissiveIntensity: 0.08,
+        })
       )
-      const blossomMidMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0xf5a9bc, roughness: 0.86, metalness: 0.0 })
+      const sakuraWarmMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          map: sakuraCardTex,
+          color: 0xfff0f4,
+          alphaTest: 0.36,
+          side: THREE.DoubleSide,
+          roughness: 0.76,
+          metalness: 0.0,
+          emissive: 0x451a28,
+          emissiveIntensity: 0.06,
+        })
       )
-      const blossomDeepMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0xe67e9d, roughness: 0.88, metalness: 0.0 })
+      const weepingMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          map: weepingStrandTex,
+          alphaTest: 0.32,
+          side: THREE.DoubleSide,
+          roughness: 0.8,
+          metalness: 0.0,
+        })
       )
       const bambooMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x5d8752, roughness: 0.72, metalness: 0.04 })
+        new THREE.MeshStandardMaterial({ color: 0x5c894e, roughness: 0.68, metalness: 0.04 })
       )
       const bambooNodeMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x3f5e37, roughness: 0.82, metalness: 0.02 })
+        new THREE.MeshStandardMaterial({ color: 0x395830, roughness: 0.84, metalness: 0.02 })
       )
-      const bambooLeafMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: 0x739c5f, roughness: 0.84, metalness: 0.0 })
+      const bambooLeafCardMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          map: bambooSprayTex,
+          alphaTest: 0.34,
+          side: THREE.DoubleSide,
+          roughness: 0.74,
+          metalness: 0.0,
+        })
       )
 
-      const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.28, 3.0, 7))
-      const branchGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.12, 1.65, 6))
-      const puffGeo = trackGeo(new THREE.IcosahedronGeometry(0.88, 1))
-      const canopyLayouts: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number; mat: THREE.Material }> = [
-        { x: 0.0, y: 3.45, z: 0.0, sx: 1.38, sy: 0.78, sz: 1.28, mat: blossomMidMat },
-        { x: -0.95, y: 3.15, z: 0.35, sx: 0.96, sy: 0.62, sz: 0.92, mat: blossomLightMat },
-        { x: 0.98, y: 3.2, z: -0.25, sx: 0.92, sy: 0.6, sz: 0.88, mat: blossomDeepMat },
-        { x: 0.22, y: 4.02, z: 0.15, sx: 0.95, sy: 0.56, sz: 0.88, mat: blossomLightMat },
-        { x: -0.35, y: 2.9, z: -0.78, sx: 0.82, sy: 0.54, sz: 0.82, mat: blossomDeepMat },
+      // Organic sweeping trunk + flared root + spreading boughs via TubeGeometry
+      const trunkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.05, 0),
+        new THREE.Vector3(0.08, 0.9, 0.04),
+        new THREE.Vector3(-0.08, 1.9, -0.05),
+        new THREE.Vector3(0.12, 2.85, 0.04),
+        new THREE.Vector3(0.05, 3.4, 0.0),
+      ])
+      const heroTrunkGeo = trackGeo(new THREE.TubeGeometry(trunkCurve, 10, 0.19, 7, false))
+      const rootGeo = trackGeo(new THREE.ConeGeometry(0.38, 0.56, 7))
+      const boughCurveA = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.0, 2.35, 0.0),
+        new THREE.Vector3(-0.68, 2.75, 0.25),
+        new THREE.Vector3(-1.32, 3.12, 0.42),
+      ])
+      const boughCurveB = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.08, 2.52, -0.02),
+        new THREE.Vector3(0.74, 2.9, -0.22),
+        new THREE.Vector3(1.38, 3.22, -0.34),
+      ])
+      const boughCurveC = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.06, 2.72, 0.05),
+        new THREE.Vector3(-0.22, 3.18, -0.68),
+        new THREE.Vector3(-0.38, 3.46, -1.16),
+      ])
+      const boughGeoA = trackGeo(new THREE.TubeGeometry(boughCurveA, 8, 0.095, 6, false))
+      const boughGeoB = trackGeo(new THREE.TubeGeometry(boughCurveB, 8, 0.09, 6, false))
+      const boughGeoC = trackGeo(new THREE.TubeGeometry(boughCurveC, 8, 0.08, 6, false))
+
+      const blossomPlaneGeo = trackGeo(new THREE.PlaneGeometry(2.35, 2.05))
+      const weepingPlaneGeo = trackGeo(new THREE.PlaneGeometry(1.15, 2.15))
+
+      // Crossed layered cluster placements forming a lush 360° anime canopy
+      const cardClusters: Array<{ x: number; y: number; z: number; rx: number; ry: number; s: number; warm: boolean }> = [
+        { x: 0.0, y: 3.72, z: 0.0, rx: -0.24, ry: 0.2, s: 1.24, warm: true },
+        { x: 0.0, y: 3.78, z: 0.0, rx: -0.2, ry: 1.75, s: 1.22, warm: false },
+        { x: 0.0, y: 4.18, z: 0.05, rx: -1.18, ry: 0.6, s: 1.08, warm: true },
+        { x: -1.12, y: 3.22, z: 0.34, rx: -0.18, ry: 0.55, s: 0.96, warm: false },
+        { x: -1.12, y: 3.28, z: 0.34, rx: -0.28, ry: 2.05, s: 0.92, warm: true },
+        { x: 1.18, y: 3.3, z: -0.28, rx: -0.16, ry: -0.42, s: 0.98, warm: true },
+        { x: 1.18, y: 3.34, z: -0.28, rx: -0.3, ry: 1.1, s: 0.94, warm: false },
+        { x: -0.32, y: 3.56, z: -1.04, rx: -0.22, ry: 0.1, s: 0.92, warm: false },
+        { x: 0.28, y: 3.44, z: 0.92, rx: -0.22, ry: 0.85, s: 0.88, warm: true },
+      ]
+
+      // Hanging Shidarezakura blossom drapes around outer edges (Option C!)
+      const drapeSpots: Array<{ x: number; y: number; z: number; ry: number; s: number }> = [
+        { x: -1.35, y: 2.52, z: 0.42, ry: 0.35, s: 0.96 },
+        { x: -0.82, y: 2.44, z: 0.86, ry: 1.15, s: 0.84 },
+        { x: 1.38, y: 2.58, z: -0.32, ry: -0.45, s: 0.96 },
+        { x: 0.92, y: 2.46, z: 0.62, ry: 2.2, s: 0.82 },
+        { x: -0.36, y: 2.68, z: -1.16, ry: 0.12, s: 0.88 },
       ]
 
       treePositions.forEach((tp, idx) => {
@@ -1197,58 +1488,75 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         tree.rotation.y = tp.rotY
         tree.scale.setScalar(tp.scale)
 
-        const trunk = new THREE.Mesh(trunkGeo, barkMat)
-        trunk.position.y = 1.48
-        trunk.rotation.z = tp.lean
+        const rootBase = new THREE.Mesh(rootGeo, barkMat)
+        rootBase.position.y = 0.24
+        rootBase.receiveShadow = true
+        tree.add(rootBase)
+
+        const trunk = new THREE.Mesh(heroTrunkGeo, barkMat)
         trunk.castShadow = config.shadows
         trunk.receiveShadow = true
         tree.add(trunk)
 
-        const branchA = new THREE.Mesh(branchGeo, barkMat)
-        branchA.position.set(-0.56, 2.55, 0.22)
-        branchA.rotation.set(0.18, 0.2, 0.68)
-        branchA.castShadow = config.shadows
-        tree.add(branchA)
-
-        const branchB = new THREE.Mesh(branchGeo, barkMat)
-        branchB.position.set(0.58, 2.6, -0.18)
-        branchB.rotation.set(-0.15, -0.2, -0.64)
-        branchB.castShadow = config.shadows
-        tree.add(branchB)
+        ;[boughGeoA, boughGeoB, boughGeoC].forEach((bg) => {
+          const bough = new THREE.Mesh(bg, barkMat)
+          bough.castShadow = config.shadows
+          tree.add(bough)
+        })
 
         const crown = new THREE.Group()
-        canopyLayouts.forEach((cl) => {
-          const puff = new THREE.Mesh(puffGeo, cl.mat)
-          puff.position.set(cl.x, cl.y, cl.z)
-          puff.scale.set(cl.sx, cl.sy, cl.sz)
-          puff.castShadow = config.shadows
-          puff.receiveShadow = true
-          crown.add(puff)
+        cardClusters.forEach((cc) => {
+          const card = new THREE.Mesh(blossomPlaneGeo, cc.warm ? sakuraWarmMat : sakuraCardMat)
+          card.position.set(cc.x, cc.y, cc.z)
+          card.rotation.set(cc.rx, cc.ry, 0)
+          card.scale.setScalar(cc.s)
+          card.castShadow = config.shadows
+          crown.add(card)
         })
         tree.add(crown)
-        scene.add(tree)
 
         swayingFoliage.push({
           obj: crown,
           baseRotZ: 0,
           baseRotX: 0,
           phase: idx * 1.4,
-          amp: 0.028,
-          speed: 1.05,
+          amp: 0.022,
+          speed: 0.95,
         })
+
+        // Each weeping curtain hangs & gently sways individually like Kyoto silk ribbons
+        drapeSpots.forEach((ds, di) => {
+          const pivot = new THREE.Group()
+          pivot.position.set(ds.x, ds.y + 0.86, ds.z)
+          pivot.rotation.y = ds.ry
+          const drape = new THREE.Mesh(weepingPlaneGeo, weepingMat)
+          drape.position.y = -0.86
+          drape.scale.setScalar(ds.s)
+          pivot.add(drape)
+          tree.add(pivot)
+          swayingFoliage.push({
+            obj: pivot,
+            baseRotZ: 0,
+            baseRotX: 0,
+            phase: idx * 1.3 + di * 0.9,
+            amp: 0.055,
+            speed: 1.25,
+          })
+        })
+
+        scene.add(tree)
       })
 
-      // Flanking Bamboo groves (scaled down slightly on Medium preset without shadows)
+      // Flanking Graceful Arching Bamboo Groves (Arashiyama curve + feathery leaf sprays!)
       const stalksPerCluster = config.shadows ? 7 : 5
       const bambooGroves = [
-        { x: -7.15, z: -1.45 },
-        { x: 7.2, z: -1.35 },
-        { x: -6.9, z: -4.55 },
-        { x: 6.95, z: -4.45 },
+        { x: -7.15, z: -1.45, leanDir: 1 },
+        { x: 7.2, z: -1.35, leanDir: -1 },
+        { x: -6.9, z: -4.55, leanDir: 1 },
+        { x: 6.95, z: -4.45, leanDir: -1 },
       ]
-      const stalkGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.072, 1, 6))
-      const nodeGeo = trackGeo(new THREE.CylinderGeometry(0.078, 0.078, 0.05, 6))
-      const leafGeo = trackGeo(new THREE.ConeGeometry(0.32, 0.92, 5))
+      const nodeGeo = trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 0.042, 7))
+      const bambooCardGeo = trackGeo(new THREE.PlaneGeometry(1.55, 1.45))
 
       bambooGroves.forEach((grove, gIdx) => {
         const groveGroup = new THREE.Group()
@@ -1256,46 +1564,57 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
         for (let i = 0; i < stalksPerCluster; i++) {
           const ang = (i / stalksPerCluster) * Math.PI * 2 + gIdx * 0.5
-          const dist = 0.25 + (i % 3) * 0.28
-          const h = 2.9 + ((i * 7 + gIdx * 3) % 5) * 0.42
+          const dist = 0.24 + (i % 3) * 0.3
+          const h = 3.35 + ((i * 7 + gIdx * 3) % 5) * 0.44
+          const archX = grove.leanDir * (0.28 + (i % 3) * 0.14)
+          const archZ = Math.sin(i * 1.9 + gIdx) * 0.22
           const stalkWrap = new THREE.Group()
           stalkWrap.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist)
 
-          const stalk = new THREE.Mesh(stalkGeo, bambooMat)
-          stalk.scale.set(1, h, 1)
-          stalk.position.y = h * 0.5
+          const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(archX * 0.22, h * 0.35, archZ * 0.22),
+            new THREE.Vector3(archX * 0.58, h * 0.72, archZ * 0.58),
+            new THREE.Vector3(archX, h, archZ),
+          ])
+          const sGeo = trackGeo(new THREE.TubeGeometry(curve, 8, 0.056, 6, false))
+          const stalk = new THREE.Mesh(sGeo, bambooMat)
           stalk.castShadow = config.shadows
           stalkWrap.add(stalk)
 
-          const nodeCount = 3
-          for (let n = 1; n <= nodeCount; n++) {
+          // Crisp bamboo culm node rings along the curved stalk
+          ;[0.22, 0.44, 0.66, 0.85].forEach((t) => {
+            const p = curve.getPoint(t)
             const node = new THREE.Mesh(nodeGeo, bambooNodeMat)
-            node.position.y = (h / (nodeCount + 1)) * n
+            node.position.copy(p)
             stalkWrap.add(node)
-          }
+          })
 
-          const leafTop = new THREE.Mesh(leafGeo, bambooLeafMat)
-          leafTop.position.set(0.08, h - 0.12, 0)
-          leafTop.scale.set(1.0, 0.72, 0.48)
-          leafTop.rotation.set(0.18, ang, -0.45)
-          stalkWrap.add(leafTop)
+          // Crossed feathery bamboo leaf sprays at top 2–3 nodes (zero cone hats!)
+          const sprayNodes = config.shadows ? [0.68, 0.84, 0.98] : [0.76, 0.98]
+          sprayNodes.forEach((t, si) => {
+            const p = curve.getPoint(t)
+            const cardA = new THREE.Mesh(bambooCardGeo, bambooLeafCardMat)
+            cardA.position.set(p.x, p.y + 0.28, p.z)
+            cardA.rotation.set(0.18, ang + si * 1.1, grove.leanDir * -0.18)
+            cardA.scale.setScalar(0.84 + si * 0.14)
+            stalkWrap.add(cardA)
 
-          if (config.shadows) {
-            const leafSide = new THREE.Mesh(leafGeo, bambooLeafMat)
-            leafSide.position.set(-0.14, h * 0.74, 0.08)
-            leafSide.scale.set(0.85, 0.62, 0.42)
-            leafSide.rotation.set(-0.12, ang + 1.2, 0.55)
-            stalkWrap.add(leafSide)
-          }
+            const cardB = new THREE.Mesh(bambooCardGeo, bambooLeafCardMat)
+            cardB.position.set(p.x, p.y + 0.3, p.z)
+            cardB.rotation.set(-0.14, ang + si * 1.1 + Math.PI * 0.48, grove.leanDir * 0.12)
+            cardB.scale.setScalar(0.8 + si * 0.12)
+            stalkWrap.add(cardB)
+          })
 
           groveGroup.add(stalkWrap)
           swayingFoliage.push({
             obj: stalkWrap,
-            baseRotZ: (Math.sin(i * 2.1 + gIdx) * 0.045),
-            baseRotX: (Math.cos(i * 1.7 + gIdx) * 0.03),
+            baseRotZ: 0,
+            baseRotX: 0,
             phase: gIdx * 1.1 + i * 0.85,
-            amp: 0.035,
-            speed: 1.3,
+            amp: 0.032,
+            speed: 1.25,
           })
         }
         scene.add(groveGroup)
@@ -1490,91 +1809,144 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const instColor = new THREE.Color()
 
     if (forestTreeCoords.length > 0) {
-      if (!isDark) {
-        // Hanami: Instanced Sakura forest ring (3 draw calls total)
-        const fTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.27, 3.1, 6))
+      if (!isDark && sakuraCardTex && bambooSprayTex) {
+        // Hanami Outer Forest: Instanced curved trunks + painterly sakura blossom cards + leafy bamboo!
+        const fTrunkCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0.12, 1.3, 0.06),
+          new THREE.Vector3(-0.08, 2.55, -0.05),
+          new THREE.Vector3(0.06, 3.35, 0.02),
+        ])
+        const fTrunkGeo = trackGeo(new THREE.TubeGeometry(fTrunkCurve, 6, 0.17, 6, false))
         const fTrunkMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0x5c4338, roughness: 0.94, metalness: 0.02 })
+          new THREE.MeshStandardMaterial({ color: 0x563c33, roughness: 0.94, metalness: 0.02 })
         )
         const fTrunkInst = new THREE.InstancedMesh(fTrunkGeo, fTrunkMat, forestTreeCoords.length)
         fTrunkInst.castShadow = false
         fTrunkInst.receiveShadow = true
 
-        const fPuffGeo = trackGeo(new THREE.IcosahedronGeometry(1.1, 1))
-        const fPuffMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 })
+        const fCardGeo = trackGeo(new THREE.PlaneGeometry(3.2, 2.75))
+        const fCardMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: sakuraCardTex,
+            alphaTest: 0.36,
+            side: THREE.DoubleSide,
+            roughness: 0.78,
+            metalness: 0.0,
+          })
         )
-        const fMainPuff = new THREE.InstancedMesh(fPuffGeo, fPuffMat, forestTreeCoords.length)
-        const fTopPuff = new THREE.InstancedMesh(fPuffGeo, fPuffMat, forestTreeCoords.length)
-        const sakuraPalette = [0xfde2e8, 0xf5a9bc, 0xee8ca9, 0xf9cbd8]
+        const fCardA = new THREE.InstancedMesh(fCardGeo, fCardMat, forestTreeCoords.length)
+        const fCardB = new THREE.InstancedMesh(fCardGeo, fCardMat, forestTreeCoords.length)
+        const fCardTop = new THREE.InstancedMesh(fCardGeo, fCardMat, forestTreeCoords.length)
+        const sakuraPalette = [0xffffff, 0xffedf3, 0xfbd7e3, 0xffe6ee]
 
         forestTreeCoords.forEach((tc, idx) => {
-          instDummy.position.set(tc.x, -0.45 + 1.5 * tc.scale, tc.z)
-          instDummy.rotation.set(0, tc.rotY, (seededRand(idx * 5) - 0.5) * 0.14)
-          instDummy.scale.set(tc.scale, tc.scale, tc.scale)
+          instDummy.position.set(tc.x, -0.45, tc.z)
+          instDummy.rotation.set(0, tc.rotY, (seededRand(idx * 5) - 0.5) * 0.12)
+          instDummy.scale.setScalar(tc.scale)
           instDummy.updateMatrix()
           fTrunkInst.setMatrixAt(idx, instDummy.matrix)
 
-          // Wide mid canopy
-          instDummy.position.set(tc.x, -0.45 + 3.15 * tc.scale, tc.z)
-          instDummy.rotation.set(0.1, tc.rotY, 0.08)
-          instDummy.scale.set(tc.scale * 1.48, tc.scale * 0.82, tc.scale * 1.38)
+          // Crossed upright card A
+          instDummy.position.set(tc.x, -0.45 + 3.45 * tc.scale, tc.z)
+          instDummy.rotation.set(-0.2, tc.rotY, 0)
+          instDummy.scale.setScalar(tc.scale * 1.15)
           instDummy.updateMatrix()
-          fMainPuff.setMatrixAt(idx, instDummy.matrix)
+          fCardA.setMatrixAt(idx, instDummy.matrix)
           instColor.setHex(sakuraPalette[idx % sakuraPalette.length])
-          fMainPuff.setColorAt(idx, instColor)
+          fCardA.setColorAt(idx, instColor)
 
-          // Offset upper blossom cluster for lush silhouette
-          const ox = Math.cos(tc.rotY) * 0.55 * tc.scale
-          const oz = Math.sin(tc.rotY) * 0.55 * tc.scale
-          instDummy.position.set(tc.x + ox, -0.45 + 3.9 * tc.scale, tc.z + oz)
-          instDummy.rotation.set(-0.08, tc.rotY + 1.2, -0.05)
-          instDummy.scale.set(tc.scale * 1.02, tc.scale * 0.66, tc.scale * 0.96)
+          // Crossed upright card B (90° offset for lush 360° volume)
+          instDummy.position.set(tc.x, -0.45 + 3.5 * tc.scale, tc.z)
+          instDummy.rotation.set(-0.18, tc.rotY + Math.PI * 0.5, 0)
+          instDummy.scale.setScalar(tc.scale * 1.1)
           instDummy.updateMatrix()
-          fTopPuff.setMatrixAt(idx, instDummy.matrix)
+          fCardB.setMatrixAt(idx, instDummy.matrix)
+          instColor.setHex(sakuraPalette[(idx + 1) % sakuraPalette.length])
+          fCardB.setColorAt(idx, instColor)
+
+          // Tilted crown cap card
+          instDummy.position.set(tc.x, -0.45 + 4.05 * tc.scale, tc.z)
+          instDummy.rotation.set(-1.12, tc.rotY + 0.65, 0)
+          instDummy.scale.setScalar(tc.scale * 1.02)
+          instDummy.updateMatrix()
+          fCardTop.setMatrixAt(idx, instDummy.matrix)
           instColor.setHex(sakuraPalette[(idx + 2) % sakuraPalette.length])
-          fTopPuff.setColorAt(idx, instColor)
+          fCardTop.setColorAt(idx, instColor)
         })
         fTrunkInst.instanceMatrix.needsUpdate = true
-        fMainPuff.instanceMatrix.needsUpdate = true
-        fTopPuff.instanceMatrix.needsUpdate = true
-        if (fMainPuff.instanceColor) fMainPuff.instanceColor.needsUpdate = true
-        if (fTopPuff.instanceColor) fTopPuff.instanceColor.needsUpdate = true
-        scene.add(fTrunkInst, fMainPuff, fTopPuff)
+        fCardA.instanceMatrix.needsUpdate = true
+        fCardB.instanceMatrix.needsUpdate = true
+        fCardTop.instanceMatrix.needsUpdate = true
+        if (fCardA.instanceColor) fCardA.instanceColor.needsUpdate = true
+        if (fCardB.instanceColor) fCardB.instanceColor.needsUpdate = true
+        if (fCardTop.instanceColor) fCardTop.instanceColor.needsUpdate = true
+        scene.add(fTrunkInst, fCardA, fCardB, fCardTop)
 
-        // Outer bamboo clusters along left/right flanks (1 draw call!)
+        // Outer bamboo clusters along left/right flanks with feathery leaf sprays (3 draw calls total!)
         const extraBambooCount = config.shadows ? 42 : 24
-        const bGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 1, 5))
+        const bCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0.06, 0.45, 0.02),
+          new THREE.Vector3(0.14, 1.0, 0.04),
+        ])
+        const bGeo = trackGeo(new THREE.TubeGeometry(bCurve, 5, 0.055, 5, false))
         const bMat = trackMat(
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.02 })
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.02 })
         )
         const bInst = new THREE.InstancedMesh(bGeo, bMat, extraBambooCount)
+        const bLeafGeo = trackGeo(new THREE.PlaneGeometry(1.75, 1.55))
+        const bLeafMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            map: bambooSprayTex,
+            alphaTest: 0.34,
+            side: THREE.DoubleSide,
+            roughness: 0.74,
+          })
+        )
+        const bLeafA = new THREE.InstancedMesh(bLeafGeo, bLeafMat, extraBambooCount)
+        const bLeafB = new THREE.InstancedMesh(bLeafGeo, bLeafMat, extraBambooCount)
         const bambooShades = [0x58824e, 0x6b9459, 0x4c7344]
         let placedB = 0
         for (let i = 0; i < 120 && placedB < extraBambooCount; i++) {
-          // Focus on left & right wings to frame the sanctuary like a bamboo corridor
           const side = i % 2 === 0 ? -1 : 1
           const bx = side * (9.2 + seededRand(i * 17 + 3) * 10.5)
           const bz = -11.5 + seededRand(i * 19 + 9) * 20.5
           if (isReservedCorridor(bx, bz)) continue
           const bh = 3.2 + seededRand(i * 23 + 1) * 2.8
-          instDummy.position.set(bx, -0.45 + bh * 0.5, bz)
-          instDummy.rotation.set(
-            (seededRand(i * 3) - 0.5) * 0.09,
-            seededRand(i * 4) * Math.PI,
-            (seededRand(i * 6) - 0.5) * 0.1
-          )
+          const rotY = seededRand(i * 4) * Math.PI * 2
+          instDummy.position.set(bx, -0.45, bz)
+          instDummy.rotation.set(0, rotY, 0)
           instDummy.scale.set(1, bh, 1)
           instDummy.updateMatrix()
           bInst.setMatrixAt(placedB, instDummy.matrix)
           instColor.setHex(bambooShades[placedB % bambooShades.length])
           bInst.setColorAt(placedB, instColor)
+
+          const tipX = bx + Math.cos(rotY) * 0.14
+          const tipZ = bz - Math.sin(rotY) * 0.14
+          const tipY = -0.45 + bh * 0.92
+          instDummy.position.set(tipX, tipY, tipZ)
+          instDummy.rotation.set(0.15, rotY, 0)
+          instDummy.scale.setScalar(0.95 + seededRand(i * 29) * 0.35)
+          instDummy.updateMatrix()
+          bLeafA.setMatrixAt(placedB, instDummy.matrix)
+
+          instDummy.position.set(tipX, tipY - 0.55, tipZ)
+          instDummy.rotation.set(-0.12, rotY + Math.PI * 0.5, 0)
+          instDummy.scale.setScalar(0.85 + seededRand(i * 31) * 0.3)
+          instDummy.updateMatrix()
+          bLeafB.setMatrixAt(placedB, instDummy.matrix)
           placedB++
         }
         bInst.count = placedB
+        bLeafA.count = placedB
+        bLeafB.count = placedB
         bInst.instanceMatrix.needsUpdate = true
+        bLeafA.instanceMatrix.needsUpdate = true
+        bLeafB.instanceMatrix.needsUpdate = true
         if (bInst.instanceColor) bInst.instanceColor.needsUpdate = true
-        scene.add(bInst)
+        scene.add(bInst, bLeafA, bLeafB)
       } else {
         // Yūrei: Instanced brooding dark shrine pines (3 draw calls total)
         const fTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.25, 3.4, 5))
