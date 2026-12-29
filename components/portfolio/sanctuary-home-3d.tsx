@@ -4,9 +4,11 @@ import React, { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 import {
   BookOpen,
+  Compass,
   Crosshair,
   ExternalLink,
   Film,
+  Footprints,
   Mail,
   Move,
   Play,
@@ -215,7 +217,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [webglError, setWebglError] = useState(false)
   const [bellRings, setBellRings] = useState(0)
   const [litLanternCount, setLitLanternCount] = useState(0)
-  const [followOrb, setFollowOrb] = useState(false)
+  const [cameraMode, setCameraMode] = useState<"sanctuary" | "orb" | "walk">("sanctuary")
   const [nearBasin, setNearBasin] = useState(false)
   const [waterLeft, setWaterLeft] = useState(3)
   const [basinDraining, setBasinDraining] = useState(false)
@@ -223,10 +225,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const playIntroRef = useRef<(() => void)>(() => {})
   const scoopWaterRef = useRef<(() => void)>(() => {})
   const onWarpRef = useRef(onWarp)
-  const followOrbRef = useRef(false)
+  const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const cutsceneActiveRef = useRef(false)
-  const toggleFollowOrbRef = useRef<(() => void)>(() => {})
-  followOrbRef.current = followOrb
+  const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
+  cameraModeRef.current = cameraMode
   cutsceneActiveRef.current = isIntroPlaying
   onWarpRef.current = onWarp
 
@@ -398,14 +400,68 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const spherical = { theta: 0, phi: 1.32, radius: 9.2 }
     const sphericalTarget = { theta: 0, phi: 1.32, radius: 9.2 }
 
-    resetCamRef.current = () => {
-      followOrbRef.current = false
-      setFollowOrb(false)
-      camTargetGoal.copy(defaultTarget)
-      sphericalTarget.theta = 0
-      sphericalTarget.phi = 1.32
-      sphericalTarget.radius = 9.2
+    // First-person Walk mode state (eye-level exploration down the steps & path to Chōzubachi)
+    const walkStartPos = new THREE.Vector3(0.25, -0.45, 7.95)
+    const walkPos = walkStartPos.clone()
+    const walkTargetPos = walkStartPos.clone()
+    let walkAutoWalking = false
+    let walkYaw = -1.82 // looks gracefully down the right-front path toward Chōzubachi (8.2, 9.8)
+    let walkYawTarget = walkYaw
+    let walkPitch = -0.14
+    let walkPitchTarget = walkPitch
+    let walkEyeY = 1.1
+    let walkBobPhase = 0
+    let lastFootstepAt = 0
+
+    // Shrine domain bounds so the Guide Orb stays strictly dedicated to the main shrine & 6 lanterns
+    const ORB_MIN_X = -6.6
+    const ORB_MAX_X = 6.6
+    const ORB_MIN_Z = -6.9
+    const ORB_MAX_Z = 7.2
+
+    const getGroundHeight = (x: number, z: number) => {
+      const r = Math.hypot(x, z)
+      if (r <= 5.55) return 0.0
+      if (Math.abs(x) < 1.55 && z > 5.3 && z < 6.9) {
+        const t = (z - 5.3) / (6.9 - 5.3)
+        return -0.45 * Math.min(1, Math.max(0, t))
+      }
+      return -0.45
     }
+
+    const applyCameraMode = (next: "sanctuary" | "orb" | "walk", silent = false) => {
+      cameraModeRef.current = next
+      setCameraMode(next)
+      walkAutoWalking = false
+      if (next === "sanctuary") {
+        camTargetGoal.copy(defaultTarget)
+        sphericalTarget.theta = 0
+        sphericalTarget.phi = 1.32
+        sphericalTarget.radius = 9.2
+        if (!silent) setOrbHint("Sanctuary Cam · Free orbit · Orb guards the 6 lanterns")
+      } else if (next === "orb") {
+        sphericalTarget.phi = 1.24
+        sphericalTarget.radius = 5.8
+        if (!silent) setOrbHint("Follow Orb Cam · WASD guides the light around the shrine")
+      } else {
+        // Place player gently at the foot of the front steps looking down the branching Sandō path
+        walkPos.copy(walkStartPos)
+        walkTargetPos.copy(walkStartPos)
+        walkYaw = -1.82
+        walkYawTarget = -1.82
+        walkPitch = -0.14
+        walkPitchTarget = -0.14
+        walkEyeY = getGroundHeight(walkPos.x, walkPos.z) + 1.55
+        if (!silent) setOrbHint("Walk Mode (First-Person) · WASD / click path · Drag to look · Follow path to 影 basin")
+      }
+      if (!silent) {
+        playZenSound("wood", isDark)
+        setTimeout(() => setOrbHint(null), 2600)
+      }
+    }
+    setCameraModeRef.current = applyCameraMode
+
+    resetCamRef.current = () => applyCameraMode("sanctuary")
 
     focusScreenRef.current = (active: boolean) => {
       if (active) {
@@ -413,34 +469,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         sphericalTarget.theta = 0
         sphericalTarget.phi = 1.54
         sphericalTarget.radius = 3.95
-      } else if (followOrbRef.current) {
+      } else if (cameraModeRef.current === "orb") {
         sphericalTarget.phi = 1.24
         sphericalTarget.radius = 5.8
-      } else {
+      } else if (cameraModeRef.current === "sanctuary") {
         camTargetGoal.copy(defaultTarget)
         sphericalTarget.theta = 0
         sphericalTarget.phi = 1.32
         sphericalTarget.radius = 9.2
       }
-    }
-
-    toggleFollowOrbRef.current = () => {
-      const next = !followOrbRef.current
-      followOrbRef.current = next
-      setFollowOrb(next)
-      if (next) {
-        sphericalTarget.phi = 1.24
-        sphericalTarget.radius = 5.8
-        setOrbHint("Follow Orb Cam ON · WASD moves relative to view · Press V to exit")
-      } else {
-        camTargetGoal.copy(defaultTarget)
-        sphericalTarget.theta = 0
-        sphericalTarget.phi = 1.32
-        sphericalTarget.radius = 9.2
-        setOrbHint("Sanctuary Cam ON · Click ground to move orb")
-      }
-      playZenSound("wood", isDark)
-      setTimeout(() => setOrbHint(null), 2200)
     }
 
     // ── Lighting ──
@@ -2422,9 +2459,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
     const triggerScoop = () => {
       if (drainingFinal || scoopAnim >= 0 || scoopsLeft <= 0) return
-      // Gently glide the orb near the basin so the visual feels connected
-      targetOrbPos.x = THREE.MathUtils.clamp(basinX - 1.25, -6.8, 10.2)
-      targetOrbPos.z = THREE.MathUtils.clamp(basinZ - 0.15, -7.0, 11.8)
+      // Keep Guide Orb guarding the shrine — only scoop animation runs at the Chōzubachi basin!
       scoopAnim = 0
       dropBurstDone = false
       scoopsLeft -= 1
@@ -2579,10 +2614,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         return
       }
 
-      // Check Spirit Orb drag
+      // Check Spirit Orb drag (only in sanctuary / orb camera modes)
       if (
-        raycaster.intersectObject(orbCore, false).length > 0 ||
-        raycaster.intersectObject(orbCage, false).length > 0
+        cameraModeRef.current !== "walk" &&
+        (raycaster.intersectObject(orbCore, false).length > 0 ||
+          raycaster.intersectObject(orbCage, false).length > 0)
       ) {
         mode = "dragOrb"
         renderer.domElement.style.cursor = "grabbing"
@@ -2603,8 +2639,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         const hitTarget = lanternHits[0].object
         const targetLantern = reactiveLanterns.find((l) => l.hitMesh === hitTarget)
         if (targetLantern) {
-          targetOrbPos.x = THREE.MathUtils.clamp(targetLantern.x, -6.8, 10.2)
-          targetOrbPos.z = THREE.MathUtils.clamp(targetLantern.z, -7.0, 11.8)
+          targetOrbPos.x = THREE.MathUtils.clamp(targetLantern.x, ORB_MIN_X, ORB_MAX_X)
+          targetOrbPos.z = THREE.MathUtils.clamp(targetLantern.z, ORB_MIN_Z, ORB_MAX_Z)
           spawnClickRipple(targetLantern.x, -0.45, targetLantern.z)
           playZenSound("flame", isDark)
           setOrbHint("Guiding light to lantern...")
@@ -2635,8 +2671,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
           dragMoved = true
         }
-        sphericalTarget.theta -= dx * 0.0065
-        sphericalTarget.phi = THREE.MathUtils.clamp(sphericalTarget.phi - dy * 0.005, 0.72, 1.52)
+        if (cameraModeRef.current === "walk") {
+          // First-person free look 360° yaw & clamped pitch
+          walkYawTarget -= dx * 0.0052
+          walkPitchTarget = THREE.MathUtils.clamp(walkPitchTarget - dy * 0.0042, -0.68, 0.56)
+        } else {
+          sphericalTarget.theta -= dx * 0.0065
+          sphericalTarget.phi = THREE.MathUtils.clamp(sphericalTarget.phi - dy * 0.005, 0.72, 1.52)
+        }
         return
       }
 
@@ -2644,8 +2686,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         updateNdc(e)
         raycaster.setFromCamera(pointerNdc, camera)
         if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-          targetOrbPos.x = THREE.MathUtils.clamp(intersectPt.x, -6.8, 10.2)
-          targetOrbPos.z = THREE.MathUtils.clamp(intersectPt.z, -7.0, 11.8)
+          targetOrbPos.x = THREE.MathUtils.clamp(intersectPt.x, ORB_MIN_X, ORB_MAX_X)
+          targetOrbPos.z = THREE.MathUtils.clamp(intersectPt.z, ORB_MIN_Z, ORB_MAX_Z)
         }
         return
       }
@@ -2675,11 +2717,19 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         const hits = raycaster.intersectObjects(groundMeshes, false)
         if (hits.length > 0) {
           const pt = hits[0].point
-          const gx = THREE.MathUtils.clamp(pt.x, -6.8, 10.2)
-          const gz = THREE.MathUtils.clamp(pt.z, -7.0, 11.8)
-          targetOrbPos.x = gx
-          targetOrbPos.z = gz
-          spawnClickRipple(gx, pt.y, gz)
+          if (cameraModeRef.current === "walk") {
+            const wx = THREE.MathUtils.clamp(pt.x, -14.0, 14.0)
+            const wz = THREE.MathUtils.clamp(pt.z, -12.0, 14.5)
+            walkTargetPos.set(wx, getGroundHeight(wx, wz), wz)
+            walkAutoWalking = true
+            spawnClickRipple(wx, pt.y, wz)
+          } else {
+            const gx = THREE.MathUtils.clamp(pt.x, ORB_MIN_X, ORB_MAX_X)
+            const gz = THREE.MathUtils.clamp(pt.z, ORB_MIN_Z, ORB_MAX_Z)
+            targetOrbPos.x = gx
+            targetOrbPos.z = gz
+            spawnClickRipple(gx, pt.y, gz)
+          }
         }
       }
       mode = "none"
@@ -2688,10 +2738,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
 
     const onWheel = (e: WheelEvent) => {
+      if (cameraModeRef.current === "walk") return
       e.preventDefault()
       sphericalTarget.radius = THREE.MathUtils.clamp(
         sphericalTarget.radius + e.deltaY * 0.005,
-        followOrbRef.current ? 3.8 : 5.4,
+        cameraModeRef.current === "orb" ? 3.8 : 5.4,
         14.0
       )
     }
@@ -2700,7 +2751,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       const k = e.key.toLowerCase()
       if (k === "v" && !e.repeat) {
-        toggleFollowOrbRef.current()
+        const order: Array<"sanctuary" | "orb" | "walk"> = ["sanctuary", "orb", "walk"]
+        const nextIdx = (order.indexOf(cameraModeRef.current) + 1) % order.length
+        setCameraModeRef.current(order[nextIdx])
         return
       }
       if (k === "e" && !e.repeat && lastNearBasinState) {
@@ -2741,26 +2794,76 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       rafId = requestAnimationFrame(animate)
       const elapsed = clock.getElapsedTime()
 
-      // Camera-relative WASD / Arrow movement so "W" always moves forward along screen view
-      const moveSpd = 0.095
+      // Camera-relative WASD / Arrow movement: drives Walker in Walk mode, or Guide Orb in Sanctuary/Orb modes
       let inputFwd = 0
       let inputRight = 0
       if (keys.has("w") || keys.has("arrowup")) inputFwd += 1
       if (keys.has("s") || keys.has("arrowdown")) inputFwd -= 1
       if (keys.has("a") || keys.has("arrowleft")) inputRight -= 1
       if (keys.has("d") || keys.has("arrowright")) inputRight += 1
-      if (inputFwd !== 0 || inputRight !== 0) {
+
+      const isWalkMode = cameraModeRef.current === "walk" && !cutsceneActiveRef.current && !drainingFinal
+      let isWalkingNow = false
+      if (isWalkMode) {
+        const walkSpd = 0.088
+        if (inputFwd !== 0 || inputRight !== 0) {
+          walkAutoWalking = false
+          const len = Math.hypot(inputFwd, inputRight)
+          const nf = inputFwd / len
+          const nr = inputRight / len
+          const sinY = Math.sin(walkYaw)
+          const cosY = Math.cos(walkYaw)
+          walkPos.x += (-sinY * nf + cosY * nr) * walkSpd
+          walkPos.z += (-cosY * nf - sinY * nr) * walkSpd
+          walkTargetPos.x = walkPos.x
+          walkTargetPos.z = walkPos.z
+          isWalkingNow = true
+        } else if (walkAutoWalking) {
+          const dx = walkTargetPos.x - walkPos.x
+          const dz = walkTargetPos.z - walkPos.z
+          const dist = Math.hypot(dx, dz)
+          if (dist > 0.14) {
+            const step = Math.min(walkSpd * 0.95, dist)
+            walkPos.x += (dx / dist) * step
+            walkPos.z += (dz / dist) * step
+            isWalkingNow = true
+          } else {
+            walkAutoWalking = false
+          }
+        }
+        walkPos.x = THREE.MathUtils.clamp(walkPos.x, -14.0, 14.0)
+        walkPos.z = THREE.MathUtils.clamp(walkPos.z, -12.0, 14.5)
+        // Keep a comfortable personal buffer around the carved Chōzubachi basin
+        const bdx = walkPos.x - basinX
+        const bdz = walkPos.z - basinZ
+        const bDist = Math.hypot(bdx, bdz)
+        if (bDist < 1.38 && bDist > 0.001) {
+          walkPos.x = basinX + (bdx / bDist) * 1.38
+          walkPos.z = basinZ + (bdz / bDist) * 1.38
+          walkAutoWalking = false
+        }
+        const groundY = getGroundHeight(walkPos.x, walkPos.z)
+        walkEyeY += (groundY + 1.55 - walkEyeY) * 0.14
+        if (isWalkingNow) {
+          walkBobPhase += 0.18
+          const now = performance.now()
+          if (now - lastFootstepAt > 420) {
+            lastFootstepAt = now
+            playZenSound("wood", isDark)
+          }
+        }
+      } else if (inputFwd !== 0 || inputRight !== 0) {
+        const moveSpd = 0.095
         const len = Math.hypot(inputFwd, inputRight)
-        inputFwd /= len
-        inputRight /= len
+        const nf = inputFwd / len
+        const nr = inputRight / len
         const sinT = Math.sin(spherical.theta)
         const cosT = Math.cos(spherical.theta)
-        // Forward from camera -> target on XZ plane is (-sinT, -cosT); right is (cosT, -sinT)
-        targetOrbPos.x += (-sinT * inputFwd + cosT * inputRight) * moveSpd
-        targetOrbPos.z += (-cosT * inputFwd - sinT * inputRight) * moveSpd
+        targetOrbPos.x += (-sinT * nf + cosT * nr) * moveSpd
+        targetOrbPos.z += (-cosT * nf - sinT * nr) * moveSpd
       }
-      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, -6.8, 10.2)
-      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, -7.0, 11.8)
+      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, ORB_MIN_X, ORB_MAX_X)
+      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, ORB_MIN_Z, ORB_MAX_Z)
 
       orbGroup.position.x += (targetOrbPos.x - orbGroup.position.x) * 0.14
       orbGroup.position.z += (targetOrbPos.z - orbGroup.position.z) * 0.14
@@ -2875,9 +2978,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         veilPlane.visible = false
       }
 
-      // ── Chōzubachi Basin Animation: proximity prompt, ladle scoop cycle, drops, water drain & seal flare ──
-      const basinDist = Math.hypot(orbGroup.position.x - basinX, orbGroup.position.z - basinZ)
-      const isNearNow = basinDist < 3.45 && !drainingFinal
+      // ── Chōzubachi Basin Animation: proximity prompt checks Player in Walk mode (or Orb otherwise) ──
+      const checkerX = cameraModeRef.current === "walk" ? walkPos.x : orbGroup.position.x
+      const checkerZ = cameraModeRef.current === "walk" ? walkPos.z : orbGroup.position.z
+      const basinDist = Math.hypot(checkerX - basinX, checkerZ - basinZ)
+      const isNearNow = basinDist < 3.2 && !drainingFinal
       if (isNearNow !== lastNearBasinState) {
         lastNearBasinState = isNearNow
         setNearBasin(isNearNow)
@@ -2983,36 +3088,49 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         if (rp >= 1) waterRipple.visible = false
       }
 
-      // Dynamic Camera Target: Cutscene -> Drain Warp -> Follow Orb POV -> Soft Look-Ahead Hybrid
-      if (!cutsceneActiveRef.current && !drainingFinal) {
-        if (followOrbRef.current) {
-          camTargetGoal.set(
-            orbGroup.position.x,
-            0.95,
-            orbGroup.position.z
-          )
-        } else {
-          // Soft Look-Ahead Follow: gently leans 35% toward the orb so outer lanterns stay visible
-          camTargetGoal.set(
-            THREE.MathUtils.clamp(orbGroup.position.x * 0.36, -2.5, 2.5),
-            1.85 - Math.max(0, orbGroup.position.z - 2.0) * 0.06,
-            THREE.MathUtils.clamp(orbGroup.position.z * 0.34, -2.6, 2.6)
-          )
+      // Dynamic Camera Target: Cutscene -> Drain Warp -> First-Person Walk -> Follow Orb -> Soft Look-Ahead
+      if (cameraModeRef.current === "walk" && !cutsceneActiveRef.current && !drainingFinal) {
+        walkYaw += (walkYawTarget - walkYaw) * 0.14
+        walkPitch += (walkPitchTarget - walkPitch) * 0.14
+        const headBob = isWalkingNow ? Math.sin(walkBobPhase) * 0.048 : Math.sin(elapsed * 1.4) * 0.012
+        camera.position.set(walkPos.x, walkEyeY + headBob, walkPos.z)
+        const lookCosP = Math.cos(walkPitch)
+        camera.lookAt(
+          walkPos.x - Math.sin(walkYaw) * lookCosP * 5.0,
+          walkEyeY + headBob + Math.sin(walkPitch) * 5.0,
+          walkPos.z - Math.cos(walkYaw) * lookCosP * 5.0
+        )
+      } else {
+        if (!cutsceneActiveRef.current && !drainingFinal) {
+          if (cameraModeRef.current === "orb") {
+            camTargetGoal.set(
+              orbGroup.position.x,
+              0.95,
+              orbGroup.position.z
+            )
+          } else {
+            // Soft Look-Ahead Follow: gently leans 35% toward the orb around the shrine
+            camTargetGoal.set(
+              THREE.MathUtils.clamp(orbGroup.position.x * 0.36, -2.5, 2.5),
+              1.85 - Math.max(0, orbGroup.position.z - 2.0) * 0.06,
+              THREE.MathUtils.clamp(orbGroup.position.z * 0.34, -2.6, 2.6)
+            )
+          }
         }
+
+        // Smooth damped camera orbit & cutscene focus zoom
+        camTarget.lerp(camTargetGoal, cameraModeRef.current === "orb" ? 0.095 : 0.065)
+        spherical.theta += (sphericalTarget.theta - spherical.theta) * 0.065
+        spherical.phi += (sphericalTarget.phi - spherical.phi) * 0.065
+        spherical.radius += (sphericalTarget.radius - spherical.radius) * 0.065
+
+        camera.position.set(
+          camTarget.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta),
+          camTarget.y + spherical.radius * Math.cos(spherical.phi),
+          camTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta)
+        )
+        camera.lookAt(camTarget)
       }
-
-      // Smooth damped camera orbit & cutscene focus zoom
-      camTarget.lerp(camTargetGoal, followOrbRef.current ? 0.095 : 0.065)
-      spherical.theta += (sphericalTarget.theta - spherical.theta) * 0.065
-      spherical.phi += (sphericalTarget.phi - spherical.phi) * 0.065
-      spherical.radius += (sphericalTarget.radius - spherical.radius) * 0.065
-
-      camera.position.set(
-        camTarget.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta),
-        camTarget.y + spherical.radius * Math.cos(spherical.phi),
-        camTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta)
-      )
-      camera.lookAt(camTarget)
 
       // Animate gentle wind sway on trees/bamboo & low mist drift in dark mode
       for (let i = 0; i < swayingFoliage.length; i++) {
@@ -3349,29 +3467,46 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         )}
 
         {config.useWebGL && !webglError && (
-          <button
-            type="button"
-            onClick={() => toggleFollowOrbRef.current()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[10px] font-mono font-bold backdrop-blur-md transition-all hover:scale-105 cursor-pointer"
+          <div
+            className="inline-flex items-center p-0.5 rounded-xl border backdrop-blur-md"
             style={{
-              borderColor: followOrb ? accent : borderCol,
-              background: followOrb
-                ? accent
-                : isDark
-                  ? "rgba(14,9,12,0.78)"
-                  : "rgba(255,250,242,0.85)",
-              color: followOrb ? "#ffffff" : accentText,
-              boxShadow: followOrb
-                ? isDark
-                  ? "0 0 16px rgba(239,68,68,0.4)"
-                  : "0 0 14px rgba(178,58,46,0.32)"
-                : "none",
+              borderColor: borderCol,
+              background: isDark ? "rgba(14,9,12,0.82)" : "rgba(255,250,242,0.88)",
             }}
-            title="Toggle Follow Orb Camera (Shortcut: V)"
+            role="group"
+            aria-label="Camera Mode (Shortcut: V)"
           >
-            <Crosshair className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{followOrb ? "Following Orb" : "Follow Orb"}</span>
-          </button>
+            {(
+              [
+                { id: "sanctuary", label: "Kuil", icon: Compass, title: "Sanctuary Free Camera" },
+                { id: "orb", label: "Orb", icon: Crosshair, title: "Follow Guide Orb" },
+                { id: "walk", label: "Walk", icon: Footprints, title: "First-Person Walk Mode (walk to 影 basin)" },
+              ] as const
+            ).map(({ id, label, icon: Icon, title }) => {
+              const active = cameraMode === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setCameraModeRef.current(id)}
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer"
+                  style={{
+                    background: active ? accent : "transparent",
+                    color: active ? "#ffffff" : accentText,
+                    boxShadow: active
+                      ? isDark
+                        ? "0 0 12px rgba(239,68,68,0.38)"
+                        : "0 0 10px rgba(178,58,46,0.28)"
+                      : "none",
+                  }}
+                  title={`${title} (Shortcut: V)`}
+                >
+                  <Icon className="w-3 h-3" />
+                  <span className="hidden sm:inline">{label}</span>
+                </button>
+              )
+            })}
+          </div>
         )}
 
         {config.useWebGL && !webglError && (
@@ -3571,7 +3706,12 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           >
             <Move className="w-3 h-3 shrink-0" />
             <span>
-              {orbHint || "Click floor / lanterns to move orb · WASD · V: Follow Orb Cam · Drag: orbit"}
+              {orbHint ||
+                (cameraMode === "walk"
+                  ? "First-Person Walk · WASD / click path to walk · Drag to look 360° · V: switch cam"
+                  : cameraMode === "orb"
+                    ? "Follow Orb · WASD moves light around shrine · V: Walk to 影 basin"
+                    : "Click floor/lanterns: move orb · Drag: orbit · V: Orb / Walk mode")}
             </span>
           </div>
         </div>
