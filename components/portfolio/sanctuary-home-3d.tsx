@@ -217,6 +217,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [webglError, setWebglError] = useState(false)
   const [bellRings, setBellRings] = useState(0)
   const [litLanternCount, setLitLanternCount] = useState(0)
+  const [orbAwakened, setOrbAwakened] = useState(false)
   const [cameraMode, setCameraMode] = useState<"sanctuary" | "orb" | "walk">("sanctuary")
   const [nearBasin, setNearBasin] = useState(false)
   const [waterLeft, setWaterLeft] = useState(3)
@@ -226,6 +227,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const scoopWaterRef = useRef<(() => void)>(() => {})
   const onWarpRef = useRef(onWarp)
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
+  const orbAwakenedRef = useRef(false)
   const cutsceneActiveRef = useRef(false)
   const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
   // Persist last stepped position & look direction across camera switches and theme/graphics rebuilds
@@ -261,6 +263,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setVideoTime(0)
     setVideoMuted(true)
     setLitLanternCount(0)
+    setOrbAwakened(false)
+    orbAwakenedRef.current = false
     setWaterLeft(3)
     setNearBasin(false)
     setBasinDraining(false)
@@ -939,35 +943,127 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     let bellAngle = 0
     let bellVel = 0
 
-    // ── Interactive Object 2: Movable Spirit Orb / Guide Lantern (Drag or WASD!) ──
+    // ── Interactive Object 2: Spirit Orb Shrine Pedestal (Cradle) & Awakenable Guide Orb ──
+    const orbDockX = -2.35
+    const orbDockZ = 1.35
+    const orbDockedY = 0.88 // resting snug inside the lotus cradle
+    const orbFlightY = 1.18 // hovering height once awakened by clicking the pedestal/orb
+
+    const orbPedestal = new THREE.Group()
+    orbPedestal.position.set(orbDockX, 0, orbDockZ)
+    scene.add(orbPedestal)
+
+    // Stepped hexagonal stone altar base
+    const orbBaseStep = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.56, 0.66, 0.14, 6)),
+      stoneMat
+    )
+    orbBaseStep.position.y = 0.07
+    orbBaseStep.castShadow = config.shadows
+    orbBaseStep.receiveShadow = true
+    orbPedestal.add(orbBaseStep)
+
+    const orbPlinth = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.32, 0.42, 0.44, 6)),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          map: graniteTex,
+          color: isDark ? 0x6f607a : 0xd5cbb8,
+          roughness: 0.86,
+          metalness: 0.05,
+        })
+      )
+    )
+    orbPlinth.position.y = 0.36
+    orbPlinth.castShadow = config.shadows
+    orbPlinth.receiveShadow = true
+    orbPedestal.add(orbPlinth)
+
+    // Ornate trim collar & cupped lotus cradle ring holding the orb
+    const orbCollar = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.42, 0.34, 0.09, 12)),
+      trimMat
+    )
+    orbCollar.position.y = 0.6
+    orbPedestal.add(orbCollar)
+
+    const orbCradleRing = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.34, 0.032, 10, 24)),
+      trimMat
+    )
+    orbCradleRing.rotation.x = Math.PI / 2
+    orbCradleRing.position.y = 0.68
+    orbPedestal.add(orbCradleRing)
+
+    // 4 curved ornamental cradle prongs cupping the Spirit Orb
+    const prongGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.34, 0.055))
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4
+      const prong = new THREE.Mesh(prongGeo, trimMat)
+      prong.position.set(Math.cos(ang) * 0.31, 0.78, Math.sin(ang) * 0.31)
+      prong.rotation.set(Math.sin(ang) * 0.34, 0, -Math.cos(ang) * 0.34)
+      orbPedestal.add(prong)
+    }
+
+    // Subtle ground seal ring around the pedestal (pulses invitingly while docked or to recall)
+    const orbDockRingMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xff5a5a : 0xf5b942,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const orbDockRing = new THREE.Mesh(
+      trackGeo(new THREE.RingGeometry(0.68, 0.82, 32)),
+      orbDockRingMat
+    )
+    orbDockRing.rotation.x = -Math.PI / 2
+    orbDockRing.position.y = 0.018
+    orbPedestal.add(orbDockRing)
+
+    // Generous invisible hitbox covering the pedestal + cradle for easy clicking
+    const orbPedestalHit = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.72, 0.72, 1.25, 12)),
+      trackMat(new THREE.MeshBasicMaterial({ visible: false }))
+    )
+    orbPedestalHit.position.y = 0.62
+    orbPedestal.add(orbPedestalHit)
+
+    // The Spirit Orb itself — starts peacefully docked inside the cradle until clicked!
     const orbGroup = new THREE.Group()
-    orbGroup.position.set(-2.35, 1.05, 1.35)
+    orbGroup.position.set(orbDockX, orbDockedY, orbDockZ)
     scene.add(orbGroup)
 
-    const orbCoreMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0xff9b71 : 0xfff3c4,
-      emissive: isDark ? 0xef4444 : 0xf59e0b,
-      emissiveIntensity: isDark ? 2.4 : 1.7,
-      roughness: 0.15,
-      metalness: 0.1,
-    })
-    const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 24), orbCoreMat)
+    const orbCoreMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xff9b71 : 0xfff3c4,
+        emissive: isDark ? 0xef4444 : 0xf59e0b,
+        emissiveIntensity: isDark ? 1.55 : 1.05,
+        roughness: 0.15,
+        metalness: 0.1,
+      })
+    )
+    const orbCore = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 24, 24)), orbCoreMat)
     orbGroup.add(orbCore)
 
     const orbCage = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.42, 0),
-      new THREE.MeshStandardMaterial({
-        color: isDark ? 0xf87171 : 0xd4a648,
-        wireframe: true,
-        emissive: isDark ? 0x991b1b : 0xb45309,
-        emissiveIntensity: 0.6,
-      })
+      trackGeo(new THREE.OctahedronGeometry(0.36, 0)),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          color: isDark ? 0xf87171 : 0xd4a648,
+          wireframe: true,
+          emissive: isDark ? 0x991b1b : 0xb45309,
+          emissiveIntensity: 0.45,
+        })
+      )
     )
     orbGroup.add(orbCage)
 
     const orbLight = new THREE.PointLight(
       isDark ? 0xff3b30 : 0xffc857,
-      isDark ? 9.5 : 6.0,
+      isDark ? 7.2 : 4.5,
       11,
       1.6
     )
@@ -3974,28 +4070,61 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         return
       }
 
-      // Check Spirit Orb drag (only in sanctuary / orb camera modes)
-      if (
-        cameraModeRef.current !== "walk" &&
-        (raycaster.intersectObject(orbCore, false).length > 0 ||
-          raycaster.intersectObject(orbCage, false).length > 0)
-      ) {
-        mode = "dragOrb"
-        renderer.domElement.style.cursor = "grabbing"
-        playZenSound("flame", isDark)
-        setOrbHint("Guide Orb near outer lanterns to awaken them!")
-        return
+      // Check Spirit Orb / Pedestal click — awakens orb when docked, recalls it when pedestal clicked empty
+      if (cameraModeRef.current !== "walk") {
+        const hitOrbDirect =
+          raycaster.intersectObject(orbCore, false).length > 0 ||
+          raycaster.intersectObject(orbCage, false).length > 0
+        const hitPedestal = raycaster.intersectObject(orbPedestalHit, false).length > 0
+
+        if (!orbAwakenedRef.current && (hitOrbDirect || hitPedestal)) {
+          orbAwakenedRef.current = true
+          setOrbAwakened(true)
+          mode = "dragOrb"
+          renderer.domElement.style.cursor = "grabbing"
+          playZenSound(isDark ? "flame" : "chime", isDark)
+          orbLight.intensity = isDark ? 15.5 : 10.5
+          spawnClickRipple(orbDockX, 0.02, orbDockZ)
+          setOrbHint("Guide Orb awakened! Drag, click floor, or use WASD")
+          setTimeout(() => setOrbHint(null), 2600)
+          return
+        }
+
+        if (orbAwakenedRef.current && hitOrbDirect) {
+          mode = "dragOrb"
+          renderer.domElement.style.cursor = "grabbing"
+          playZenSound("flame", isDark)
+          setOrbHint("Guide Orb near outer lanterns to awaken them!")
+          return
+        }
+
+        if (orbAwakenedRef.current && hitPedestal) {
+          orbAwakenedRef.current = false
+          setOrbAwakened(false)
+          targetOrbPos.set(orbDockX, orbDockedY, orbDockZ)
+          playZenSound("wood", isDark)
+          spawnClickRipple(orbDockX, 0.02, orbDockZ)
+          setOrbHint("Guide Orb returned to its pedestal")
+          setTimeout(() => setOrbHint(null), 2000)
+          return
+        }
       }
 
-      // Check Chōzubachi basin click — scoop water (and fly orb nearby)
+      // Check Chōzubachi basin click — scoop water!
       if (raycaster.intersectObject(basinHitMesh, false).length > 0) {
         scoopWaterRef.current()
         return
       }
 
-      // Check Ground Lantern click — smoothly send the Guide Orb over to awaken it
+      // Check Ground Lantern click — smoothly send the Guide Orb over if awakened
       const lanternHits = raycaster.intersectObjects(lanternHitMeshes, false)
       if (lanternHits.length > 0) {
+        if (!orbAwakenedRef.current) {
+          playZenSound("wood", isDark)
+          setOrbHint("Click the Spirit Orb on its pedestal first to awaken it!")
+          setTimeout(() => setOrbHint(null), 2400)
+          return
+        }
         const hitTarget = lanternHits[0].object
         const targetLantern = reactiveLanterns.find((l) => l.hitMesh === hitTarget)
         if (targetLantern) {
@@ -4057,8 +4186,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       raycaster.setFromCamera(pointerNdc, camera)
       const hitBell = raycaster.intersectObject(bellMesh, false).length > 0
       const hitOrb =
-        raycaster.intersectObject(orbCore, false).length > 0 ||
-        raycaster.intersectObject(orbCage, false).length > 0
+        cameraModeRef.current !== "walk" &&
+        (raycaster.intersectObject(orbCore, false).length > 0 ||
+          raycaster.intersectObject(orbCage, false).length > 0 ||
+          raycaster.intersectObject(orbPedestalHit, false).length > 0)
       const hitLantern = raycaster.intersectObjects(lanternHitMeshes, false).length > 0
       const hitBasin = raycaster.intersectObject(basinHitMesh, false).length > 0
       const hitScreen =
@@ -4083,7 +4214,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             walkTargetPos.set(wx, getGroundHeight(wx, wz), wz)
             walkAutoWalking = true
             spawnClickRipple(wx, pt.y, wz)
-          } else {
+          } else if (orbAwakenedRef.current) {
             const gx = THREE.MathUtils.clamp(pt.x, ORB_MIN_X, ORB_MAX_X)
             const gz = THREE.MathUtils.clamp(pt.z, ORB_MIN_Z, ORB_MAX_Z)
             targetOrbPos.x = gx
@@ -4214,7 +4345,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           }
         }
         persistWalkState()
-      } else if (inputFwd !== 0 || inputRight !== 0) {
+      } else if (orbAwakenedRef.current && (inputFwd !== 0 || inputRight !== 0)) {
         const moveSpd = 0.095
         const len = Math.hypot(inputFwd, inputRight)
         const nf = inputFwd / len
@@ -4224,14 +4355,35 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         targetOrbPos.x += (-sinT * nf + cosT * nr) * moveSpd
         targetOrbPos.z += (-cosT * nf - sinT * nr) * moveSpd
       }
-      targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, ORB_MIN_X, ORB_MAX_X)
-      targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, ORB_MIN_Z, ORB_MAX_Z)
+      if (!orbAwakenedRef.current) {
+        targetOrbPos.x = orbDockX
+        targetOrbPos.z = orbDockZ
+      } else {
+        targetOrbPos.x = THREE.MathUtils.clamp(targetOrbPos.x, ORB_MIN_X, ORB_MAX_X)
+        targetOrbPos.z = THREE.MathUtils.clamp(targetOrbPos.z, ORB_MIN_Z, ORB_MAX_Z)
+      }
 
+      const targetOrbY = orbAwakenedRef.current
+        ? orbFlightY + Math.sin(elapsed * 2.2) * 0.14
+        : orbDockedY + Math.sin(elapsed * 1.4) * 0.018
       orbGroup.position.x += (targetOrbPos.x - orbGroup.position.x) * 0.14
       orbGroup.position.z += (targetOrbPos.z - orbGroup.position.z) * 0.14
-      orbGroup.position.y = 1.05 + Math.sin(elapsed * 2.2) * 0.14
-      orbCage.rotation.x += 0.012
-      orbCage.rotation.y += 0.018
+      orbGroup.position.y += (targetOrbY - orbGroup.position.y) * 0.12
+      orbCage.rotation.x += orbAwakenedRef.current ? 0.014 : 0.003
+      orbCage.rotation.y += orbAwakenedRef.current ? 0.022 : 0.006
+
+      // Pulse the pedestal seal ring invitingly while docked (subtler when orb is out flying)
+      const targetCoreEmissive = orbAwakenedRef.current
+        ? isDark ? 2.45 : 1.75
+        : isDark ? 1.55 : 1.05
+      orbCoreMat.emissiveIntensity += (targetCoreEmissive - orbCoreMat.emissiveIntensity) * 0.08
+      const dockPulse = Math.sin(elapsed * (orbAwakenedRef.current ? 1.8 : 3.2))
+      orbDockRingMat.opacity = orbAwakenedRef.current
+        ? 0.2 + dockPulse * 0.06
+        : 0.48 + dockPulse * 0.2
+      orbDockRing.scale.setScalar(
+        orbAwakenedRef.current ? 0.96 : 1.0 + dockPulse * 0.06
+      )
 
       // Animate click-to-move ground ripple ring
       if (clickRippleAge < 0.65) {
@@ -4286,7 +4438,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       }
 
       // Smooth orb light settle after bell ring
-      const baseInt = isDark ? 9.5 : 6.0
+      const baseInt = orbAwakenedRef.current
+        ? isDark ? 9.5 : 6.0
+        : isDark ? 7.2 : 4.5
       orbLight.intensity += (baseInt - orbLight.intensity) * 0.06
 
       // Bell pendulum physics (swings front-to-back so it never clips the Torii pillar or screen)
@@ -5122,9 +5276,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               {orbHint ||
                 (cameraMode === "walk"
                   ? "First-Person Walk · WASD / click path to walk · Drag to look 360° · V: switch cam"
-                  : cameraMode === "orb"
-                    ? "Follow Orb · WASD moves light around shrine · V: Walk to 影 basin"
-                    : "Click floor/lanterns: move orb · Drag: orbit · V: Orb / Walk mode")}
+                  : !orbAwakened
+                    ? "Click the Spirit Orb on its pedestal to awaken it · Drag: orbit · V: Walk mode"
+                    : cameraMode === "orb"
+                      ? "Follow Orb · WASD moves light · Click empty pedestal to dock · V: Walk mode"
+                      : "Click floor/lanterns: move orb · Click pedestal: dock · Drag: orbit · V: Orb/Walk")}
             </span>
           </div>
         </div>
