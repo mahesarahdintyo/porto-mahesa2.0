@@ -2344,6 +2344,72 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     flowerB.instanceMatrix.needsUpdate = true
     scene.add(flowerA, flowerB)
 
+    // Shared painterly Kumiko wood-lattice washi paper texture (1 panel for box lanterns, ×6 wrap for hex lanterns)
+    const buildKumikoWashiTex = (repeatX: number) => {
+      const kc = document.createElement("canvas")
+      kc.width = 128
+      kc.height = 128
+      const kCtx = kc.getContext("2d")!
+      const kg = kCtx.createRadialGradient(64, 64, 8, 64, 64, 82)
+      if (isDark) {
+        kg.addColorStop(0.0, "#ffd2c2")
+        kg.addColorStop(0.45, "#f05048")
+        kg.addColorStop(0.88, "#9c1d28")
+        kg.addColorStop(1.0, "#5c1118")
+      } else {
+        kg.addColorStop(0.0, "#fffdf0")
+        kg.addColorStop(0.48, "#ffe39c")
+        kg.addColorStop(0.88, "#e6a850")
+        kg.addColorStop(1.0, "#b87a32")
+      }
+      kCtx.fillStyle = kg
+      kCtx.fillRect(0, 0, 128, 128)
+
+      // Subtle paper fiber flecks
+      for (let i = 0; i < 40; i++) {
+        const fx = (i * 53 + 11) % 128
+        const fy = (i * 79 + 7) % 128
+        kCtx.fillStyle = isDark ? "rgba(80,14,22,0.14)" : "rgba(168,120,62,0.12)"
+        kCtx.fillRect(fx, fy, 4 + (i % 3) * 2, 1.4)
+      }
+
+      // Crisp Kumiko timber frame & lattice bars
+      const frameCol = isDark ? "#23141c" : "#4a3224"
+      kCtx.strokeStyle = frameCol
+      kCtx.lineWidth = 10
+      kCtx.strokeRect(5, 5, 118, 118)
+      kCtx.lineWidth = 4.5
+      // Horizontal rails
+      ;[44, 84].forEach((ry) => {
+        kCtx.beginPath()
+        kCtx.moveTo(6, ry)
+        kCtx.lineTo(122, ry)
+        kCtx.stroke()
+      })
+      // Vertical muntins
+      ;[44, 84].forEach((rx) => {
+        kCtx.beginPath()
+        kCtx.moveTo(rx, 6)
+        kCtx.lineTo(rx, 122)
+        kCtx.stroke()
+      })
+      // Inner subtle warm diamond highlight accent in center pane
+      kCtx.strokeStyle = isDark ? "rgba(42,18,28,0.65)" : "rgba(96,62,40,0.55)"
+      kCtx.lineWidth = 2.5
+      kCtx.strokeRect(48, 48, 32, 32)
+
+      const tex = new THREE.CanvasTexture(kc)
+      tex.colorSpace = THREE.SRGBColorSpace
+      if (repeatX > 1) {
+        tex.wrapS = THREE.RepeatWrapping
+        tex.repeat.set(repeatX, 1)
+      }
+      disposables.push(tex)
+      return tex
+    }
+    const kumikoBoxTex = buildKumikoWashiTex(1)
+    const kumikoHexTex = buildKumikoWashiTex(6)
+
     // ── Step 3: Interactive Ground Spirit Lanterns (Awakened by Guide Orb or Click!) ──
     const lanternFootGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.36, 0.16, 6))
     const lanternNeckGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.16, 0.24, 6))
@@ -2409,8 +2475,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const reactiveLanterns: ReactiveLantern[] = []
     let awakenedTotal = 0
     let lastLanternSoundAt = 0
-    const lanternDormantCol = new THREE.Color(isDark ? 0x6b4d5a : 0xc9b59a)
-    const lanternAwakeCol = new THREE.Color(isDark ? 0xff9b71 : 0xfff3c4)
+    const lanternDormantCol = new THREE.Color(isDark ? 0x624854 : 0x9e8c78)
+    const lanternAwakeCol = new THREE.Color(isDark ? 0xffebe6 : 0xffffff)
 
     reactiveLanternCoords.forEach((lc, idx) => {
       const groundGroup = new THREE.Group()
@@ -2440,11 +2506,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
       const coreMat = trackMat(
         new THREE.MeshStandardMaterial({
-          color: isDark ? 0x6b4d5a : 0xc9b59a,
-          emissive: isDark ? 0xdc2626 : 0xf59e0b,
-          emissiveIntensity: isDark ? 0.22 : 0.14,
-          roughness: 0.28,
-          metalness: 0.1,
+          map: kumikoHexTex,
+          color: isDark ? 0x624854 : 0x9e8c78,
+          emissive: isDark ? 0xff786e : 0xffdf96,
+          emissiveMap: kumikoHexTex,
+          emissiveIntensity: isDark ? 0.24 : 0.16,
+          roughness: 0.42,
+          metalness: 0.04,
         })
       )
       const core = new THREE.Mesh(lanternCoreGeo, coreMat)
@@ -2453,6 +2521,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
       const frame = new THREE.Mesh(lanternFrameGeo, lanternFrameMat)
       frame.position.y = 0.19
+      frame.scale.set(1.02, 1, 1.02)
       floatGroup.add(frame)
 
       const roof = new THREE.Mesh(lanternRoofGeo, stoneMat)
@@ -3303,19 +3372,75 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       scene.add(pg)
     })
 
-    // C3. Festival Chōchin paper lanterns swaying gently along the front-right Sandō path
+    // C3. Festival Chōchin paper lanterns (ribbed bamboo rings + brush kanji) swaying along the Sandō path
+    const buildChochinTex = (kanji: string) => {
+      const cc = document.createElement("canvas")
+      cc.width = 256
+      cc.height = 128
+      const chCtx = cc.getContext("2d")!
+      const cg = chCtx.createLinearGradient(0, 0, 0, 128)
+      if (isDark) {
+        cg.addColorStop(0.0, "#4f1018")
+        cg.addColorStop(0.18, "#c82834")
+        cg.addColorStop(0.5, "#ff6858")
+        cg.addColorStop(0.82, "#c82834")
+        cg.addColorStop(1.0, "#4f1018")
+      } else {
+        cg.addColorStop(0.0, "#d49a4c")
+        cg.addColorStop(0.18, "#ffe4a8")
+        cg.addColorStop(0.5, "#fff7df")
+        cg.addColorStop(0.82, "#ffe4a8")
+        cg.addColorStop(1.0, "#d49a4c")
+      }
+      chCtx.fillStyle = cg
+      chCtx.fillRect(0, 0, 256, 128)
+
+      // Delicate horizontal pleated bamboo ribs
+      chCtx.strokeStyle = isDark ? "rgba(42,10,16,0.48)" : "rgba(138,88,42,0.34)"
+      chCtx.lineWidth = 2
+      for (let ry = 18; ry < 118; ry += 12) {
+        chCtx.beginPath()
+        chCtx.moveTo(0, ry)
+        chCtx.lineTo(256, ry)
+        chCtx.stroke()
+      }
+
+      // Lacquered top & bottom rim bands
+      chCtx.fillStyle = isDark ? "#1a0e14" : "#38241c"
+      chCtx.fillRect(0, 0, 256, 10)
+      chCtx.fillRect(0, 118, 256, 10)
+
+      // Crisp brush kanji painted on both opposing faces of the sphere
+      chCtx.font = "bold 46px serif"
+      chCtx.textAlign = "center"
+      chCtx.textBaseline = "middle"
+      chCtx.fillStyle = isDark ? "#fff0e8" : "#9c261e"
+      chCtx.fillText(kanji, 64, 66)
+      chCtx.fillText(kanji, 192, 66)
+
+      const tex = new THREE.CanvasTexture(cc)
+      tex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(tex)
+      return tex
+    }
+
     const chochinPoleGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.07, 2.35, 6))
     const chochinArmGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.035, 0.58, 6))
-    const chochinBodyGeo = trackGeo(new THREE.SphereGeometry(0.22, 12, 10))
+    const chochinBodyGeo = trackGeo(new THREE.SphereGeometry(0.22, 16, 12))
     const chochinCapGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.055, 10))
-    const chochinMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: isDark ? 0xff5252 : 0xffeed0,
-        emissive: isDark ? 0xdc2626 : 0xf59e0b,
-        emissiveIntensity: isDark ? 1.75 : 1.05,
-        roughness: 0.42,
-      })
-    )
+    const chochinKanjis = isDark ? ["鬼", "影"] : ["桜", "花"]
+    const chochinMats = chochinKanjis.map((kj) => {
+      const tex = buildChochinTex(kj)
+      return trackMat(
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          emissive: isDark ? 0xff7a70 : 0xffe29c,
+          emissiveMap: tex,
+          emissiveIntensity: isDark ? 1.55 : 0.92,
+          roughness: 0.48,
+        })
+      )
+    })
     const chochinDarkCapMat = trackMat(
       new THREE.MeshStandardMaterial({ color: isDark ? 0x1d131a : 0x3b2a22, roughness: 0.85 })
     )
@@ -3346,7 +3471,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       cord.position.y = -0.12
       pivot.add(cord)
 
-      const body = new THREE.Mesh(chochinBodyGeo, chochinMat)
+      const body = new THREE.Mesh(chochinBodyGeo, chochinMats[ci % chochinMats.length])
       body.scale.set(0.86, 1.18, 0.86)
       body.position.y = -0.44
       pivot.add(body)
@@ -3416,28 +3541,33 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const fireflyPoints = new THREE.Points(ffGeo, ffMat)
     scene.add(fireflyPoints)
 
-    // Small fixed side stone lanterns for ambiance
+    // Small fixed side stone lanterns for ambiance (with Kumiko washi lattice windows)
+    const sideLanternPostGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.22, 1.1, 8))
+    const sideLanternBoxGeo = trackGeo(new THREE.BoxGeometry(0.38, 0.36, 0.38))
+    const sideLanternRoofGeo = trackGeo(new THREE.ConeGeometry(0.54, 0.34, 6))
+    const sideLanternBoxMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: kumikoBoxTex,
+        emissive: isDark ? 0xff7066 : 0xffdf96,
+        emissiveMap: kumikoBoxTex,
+        emissiveIntensity: isDark ? 1.55 : 1.05,
+        roughness: 0.44,
+      })
+    )
     ;[
       { x: -3.8, z: -0.2 },
       { x: 3.8, z: -0.2 },
     ].forEach(({ x, z }) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.1, 8), stoneMat)
+      const post = new THREE.Mesh(sideLanternPostGeo, stoneMat)
       post.position.set(x, 0.55, z)
       post.castShadow = config.shadows
       scene.add(post)
 
-      const firebox = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.36, 0.38),
-        new THREE.MeshStandardMaterial({
-          color: isDark ? 0xef4444 : 0xffe49e,
-          emissive: isDark ? 0xdc2626 : 0xf59e0b,
-          emissiveIntensity: isDark ? 1.5 : 1.1,
-        })
-      )
+      const firebox = new THREE.Mesh(sideLanternBoxGeo, sideLanternBoxMat)
       firebox.position.set(x, 1.28, z)
       scene.add(firebox)
 
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.34, 6), stoneMat)
+      const roof = new THREE.Mesh(sideLanternRoofGeo, stoneMat)
       roof.position.set(x, 1.62, z)
       roof.castShadow = config.shadows
       scene.add(roof)
