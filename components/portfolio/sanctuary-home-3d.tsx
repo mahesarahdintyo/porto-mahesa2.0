@@ -379,7 +379,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       scene.fog = new THREE.FogExp2(bgHex, isDark ? 0.026 : 0.032)
     }
 
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 80)
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 120)
 
     // Camera spherical orbit state (centered straight-on for symmetrical Torii framing)
     const defaultTarget = new THREE.Vector3(0, 1.85, 0)
@@ -1503,6 +1503,248 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     })
     const lanternHitMeshes = reactiveLanterns.map((l) => l.hitMesh)
 
+    // ── Step 4: 360° Horizon Sky Dome, Celestial Disc (Sun / Blood Moon) & Mountain Silhouettes ──
+    // 4A. Inside-out gradient Sky Dome (fog: false so horizon glow stays luminous)
+    const skyCanvas = document.createElement("canvas")
+    skyCanvas.width = 256
+    skyCanvas.height = 256
+    const skyCtx = skyCanvas.getContext("2d")!
+    const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256)
+    if (isDark) {
+      skyGrad.addColorStop(0.0, "#0b0712")
+      skyGrad.addColorStop(0.32, "#140e1f")
+      skyGrad.addColorStop(0.5, "#281326")
+      skyGrad.addColorStop(0.62, "#461a2c")
+      skyGrad.addColorStop(0.75, "#1e1626")
+      skyGrad.addColorStop(1.0, "#16101d")
+    } else {
+      skyGrad.addColorStop(0.0, "#e6d8cc")
+      skyGrad.addColorStop(0.28, "#f0e1d2")
+      skyGrad.addColorStop(0.48, "#f8e2c4")
+      skyGrad.addColorStop(0.6, "#fce9cc")
+      skyGrad.addColorStop(0.74, "#f0dfca")
+      skyGrad.addColorStop(1.0, "#eadbc4")
+    }
+    skyCtx.fillStyle = skyGrad
+    skyCtx.fillRect(0, 0, 256, 256)
+
+    // Subtle procedural night stars painted into the upper sky dome in Yūrei mode
+    if (isDark) {
+      for (let i = 0; i < 64; i++) {
+        const sx = (i * 97 + 23) % 256
+        const sy = (i * 53 + 11) % 112
+        const sr = i % 7 === 0 ? 1.5 : 0.9
+        const sa = 0.25 + ((i * 37) % 55) / 100
+        skyCtx.fillStyle = i % 9 === 0 ? `rgba(255,190,190,${sa})` : `rgba(232,220,255,${sa})`
+        skyCtx.beginPath()
+        skyCtx.arc(sx, sy, sr, 0, Math.PI * 2)
+        skyCtx.fill()
+      }
+    }
+
+    const skyTex = new THREE.CanvasTexture(skyCanvas)
+    skyTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(skyTex)
+    const skyDome = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(52, 24, 16)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: skyTex,
+          side: THREE.BackSide,
+          fog: false,
+          depthWrite: false,
+        })
+      )
+    )
+    skyDome.renderOrder = -5
+    scene.add(skyDome)
+
+    // 4B. Giant Celestial Disc: Warm Golden Sun (Hanami) vs Crimson Blood Moon (Yūrei)
+    const orbSkyCanvas = document.createElement("canvas")
+    orbSkyCanvas.width = 256
+    orbSkyCanvas.height = 256
+    const osCtx = orbSkyCanvas.getContext("2d")!
+    const osGrad = osCtx.createRadialGradient(128, 128, 18, 128, 128, 124)
+    if (isDark) {
+      osGrad.addColorStop(0.0, "rgba(255, 86, 86, 0.95)")
+      osGrad.addColorStop(0.32, "rgba(220, 38, 38, 0.72)")
+      osGrad.addColorStop(0.55, "rgba(185, 28, 28, 0.28)")
+      osGrad.addColorStop(1.0, "rgba(127, 29, 29, 0)")
+    } else {
+      osGrad.addColorStop(0.0, "rgba(255, 250, 224, 0.96)")
+      osGrad.addColorStop(0.34, "rgba(255, 212, 132, 0.75)")
+      osGrad.addColorStop(0.58, "rgba(244, 174, 132, 0.28)")
+      osGrad.addColorStop(1.0, "rgba(244, 174, 132, 0)")
+    }
+    osCtx.fillStyle = osGrad
+    osCtx.fillRect(0, 0, 256, 256)
+
+    // Crisp inner disc
+    osCtx.save()
+    osCtx.beginPath()
+    osCtx.arc(128, 128, 44, 0, Math.PI * 2)
+    osCtx.fillStyle = isDark ? "#dc2626" : "#fff4d2"
+    osCtx.fill()
+    if (isDark) {
+      // Subtle stylized anime craters on the Blood Moon
+      osCtx.clip()
+      osCtx.fillStyle = "rgba(96, 12, 24, 0.42)"
+      osCtx.beginPath(); osCtx.arc(110, 114, 14, 0, Math.PI * 2); osCtx.fill()
+      osCtx.beginPath(); osCtx.arc(146, 128, 10, 0, Math.PI * 2); osCtx.fill()
+      osCtx.beginPath(); osCtx.arc(124, 152, 16, 0, Math.PI * 2); osCtx.fill()
+      osCtx.fillStyle = "rgba(255, 168, 158, 0.24)"
+      osCtx.beginPath(); osCtx.arc(112, 108, 22, 0, Math.PI * 2); osCtx.fill()
+    }
+    osCtx.restore()
+
+    const celestialTex = new THREE.CanvasTexture(orbSkyCanvas)
+    celestialTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(celestialTex)
+    const celestialHalo = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(24, 24)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: celestialTex,
+          transparent: true,
+          fog: false,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+    )
+    celestialHalo.position.set(0, 10.4, -43)
+    celestialHalo.renderOrder = -4
+    scene.add(celestialHalo)
+
+    // 4C. Two 360° Layered Mountain Silhouette Rings (2 draw calls total, zero void on full orbit)
+    const buildMountainRingTex = (
+      fillStyle: string,
+      peaks: number[],
+      sharpness: number
+    ) => {
+      const mc = document.createElement("canvas")
+      mc.width = 512
+      mc.height = 128
+      const mctx = mc.getContext("2d")!
+      mctx.clearRect(0, 0, 512, 128)
+      mctx.fillStyle = fillStyle
+      mctx.beginPath()
+      mctx.moveTo(0, 128)
+      const count = peaks.length
+      for (let x = 0; x <= 512; x += 4) {
+        const u = x / 512
+        const pos = u * count
+        const idx = Math.floor(pos) % count
+        const nextIdx = (idx + 1) % count
+        const frac = pos - Math.floor(pos)
+        // Smooth cosine blend for rolling hills (Hanami) vs sharper ridge blend (Yūrei)
+        const blend = sharpness > 1 ? Math.pow(frac, sharpness) / (Math.pow(frac, sharpness) + Math.pow(1 - frac, sharpness)) : 0.5 - 0.5 * Math.cos(frac * Math.PI)
+        const h = peaks[idx] * (1 - blend) + peaks[nextIdx] * blend
+        const ripple = Math.sin(u * Math.PI * 16) * (isDark ? 3.5 : 2.0)
+        mctx.lineTo(x, 128 - h - ripple)
+      }
+      mctx.lineTo(512, 128)
+      mctx.closePath()
+      mctx.fill()
+      const tex = new THREE.CanvasTexture(mc)
+      tex.wrapS = THREE.RepeatWrapping
+      tex.repeat.set(2, 1)
+      tex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(tex)
+      return tex
+    }
+
+    const farRidgeTex = buildMountainRingTex(
+      isDark ? "rgba(62, 24, 42, 0.78)" : "rgba(218, 188, 168, 0.62)",
+      isDark ? [58, 96, 46, 82, 108, 54, 76, 42] : [48, 86, 52, 74, 92, 50, 68, 44],
+      isDark ? 1.55 : 1
+    )
+    const nearRidgeTex = buildMountainRingTex(
+      isDark ? "rgba(32, 18, 36, 0.96)" : "rgba(186, 152, 134, 0.78)",
+      isDark ? [42, 70, 34, 58, 76, 38, 62, 44] : [34, 58, 36, 52, 64, 30, 50, 38],
+      isDark ? 1.4 : 1
+    )
+
+    const farRing = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(39, 39, 13.5, 48, 1, true)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: farRidgeTex,
+          transparent: true,
+          side: THREE.BackSide,
+          fog: false,
+          depthWrite: false,
+        })
+      )
+    )
+    farRing.position.y = 6.2
+    farRing.renderOrder = -3
+    scene.add(farRing)
+
+    const nearRing = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(28, 28, 8.6, 48, 1, true)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: nearRidgeTex,
+          transparent: true,
+          side: THREE.BackSide,
+          fog: false,
+          depthWrite: false,
+        })
+      )
+    )
+    nearRing.position.y = 3.7
+    nearRing.rotation.y = 0.6
+    nearRing.renderOrder = -1
+    scene.add(nearRing)
+
+    // 4D. Subtle drifting horizon cloud band
+    const cloudCanvas = document.createElement("canvas")
+    cloudCanvas.width = 512
+    cloudCanvas.height = 96
+    const cCtx = cloudCanvas.getContext("2d")!
+    for (let i = 0; i < 6; i++) {
+      const cx = (i * 88 + 38) % 512
+      const cy = 48 + Math.sin(i * 1.9) * 14
+      const rx = 56 + (i % 3) * 18
+      const cg = cCtx.createRadialGradient(cx, cy, 4, cx, cy, rx)
+      if (isDark) {
+        cg.addColorStop(0, "rgba(180, 68, 92, 0.24)")
+        cg.addColorStop(1, "rgba(120, 36, 62, 0)")
+      } else {
+        cg.addColorStop(0, "rgba(255, 250, 238, 0.42)")
+        cg.addColorStop(1, "rgba(255, 240, 218, 0)")
+      }
+      cCtx.fillStyle = cg
+      cCtx.save()
+      cCtx.translate(cx, cy)
+      cCtx.scale(1.25, 0.38)
+      cCtx.beginPath()
+      cCtx.arc(0, 0, rx, 0, Math.PI * 2)
+      cCtx.fill()
+      cCtx.restore()
+    }
+    const cloudTex = new THREE.CanvasTexture(cloudCanvas)
+    cloudTex.wrapS = THREE.RepeatWrapping
+    cloudTex.repeat.set(2, 1)
+    cloudTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(cloudTex)
+    const cloudRing = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(33, 33, 8.5, 40, 1, true)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: cloudTex,
+          transparent: true,
+          side: THREE.BackSide,
+          fog: false,
+          depthWrite: false,
+        })
+      )
+    )
+    cloudRing.position.y = 9.4
+    cloudRing.renderOrder = -2
+    scene.add(cloudRing)
+
     // Small fixed side stone lanterns for ambiance
     ;[
       { x: -3.8, z: -0.2 },
@@ -1954,6 +2196,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         const mat = dm.obj.material as THREE.MeshBasicMaterial
         mat.opacity = dm.baseOpacity + Math.sin(elapsed * 0.6 + dm.phase) * 0.05
       }
+
+      // Animate subtle celestial pulse & slow drifting horizon clouds
+      const celestialPulse = 1 + Math.sin(elapsed * 0.65) * 0.018
+      celestialHalo.scale.set(celestialPulse, celestialPulse, 1)
+      cloudRing.rotation.y += 0.00045
 
       // Animate floating particles
       const attr = pGeo.getAttribute("position") as THREE.BufferAttribute
