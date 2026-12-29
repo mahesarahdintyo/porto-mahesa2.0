@@ -541,13 +541,124 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     rimLight.position.set(-5, 4, -6)
     scene.add(rimLight)
 
+    // Track all procedural geometries, materials & textures for clean disposal on theme/unmount
+    const disposables: Array<{ dispose: () => void }> = []
+    const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      disposables.push(g)
+      return g
+    }
+    const trackMat = <T extends THREE.Material>(m: T): T => {
+      disposables.push(m)
+      return m
+    }
+
+    // ── Procedural Architectural Textures (Nomor 3: Karesansui sand, Urushi wood, speckled granite) ──
+    // 1) Concentric raked Karesansui gravel texture for pedestal top & Chōzubachi clearing
+    const ksCanvas = document.createElement("canvas")
+    ksCanvas.width = 512
+    ksCanvas.height = 512
+    const ksCtx = ksCanvas.getContext("2d")!
+    ksCtx.fillStyle = isDark ? "#312435" : "#e7d7be"
+    ksCtx.fillRect(0, 0, 512, 512)
+    // Soft concentric raked zen sand grooves centered at (256, 256)
+    for (let r = 10; r < 252; r += 8) {
+      ksCtx.strokeStyle = isDark ? "rgba(22, 14, 28, 0.36)" : "rgba(182, 152, 118, 0.3)"
+      ksCtx.lineWidth = 3.2
+      ksCtx.beginPath()
+      ksCtx.arc(256, 256, r, 0, Math.PI * 2)
+      ksCtx.stroke()
+      ksCtx.strokeStyle = isDark ? "rgba(92, 68, 102, 0.16)" : "rgba(255, 248, 232, 0.36)"
+      ksCtx.lineWidth = 1.6
+      ksCtx.beginPath()
+      ksCtx.arc(256, 256, r + 3.2, 0, Math.PI * 2)
+      ksCtx.stroke()
+    }
+    // Fine mineral sand speckles for tactile realism
+    for (let i = 0; i < 420; i++) {
+      const sx = (i * 137 + 19) % 512
+      const sy = (i * 223 + 41) % 512
+      ksCtx.fillStyle = isDark
+        ? i % 3 === 0 ? "rgba(140, 110, 150, 0.14)" : "rgba(16, 10, 22, 0.22)"
+        : i % 3 === 0 ? "rgba(255, 250, 238, 0.28)" : "rgba(150, 124, 92, 0.18)"
+      ksCtx.fillRect(sx, sy, 2, 2)
+    }
+    const karesansuiTex = new THREE.CanvasTexture(ksCanvas)
+    karesansuiTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(karesansuiTex)
+
+    // 2) Fine brushed Urushi lacquered wood-grain texture for all Torii gates
+    const urCanvas = document.createElement("canvas")
+    urCanvas.width = 256
+    urCanvas.height = 256
+    const urCtx = urCanvas.getContext("2d")!
+    urCtx.fillStyle = isDark ? "#7d2436" : "#c03227"
+    urCtx.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 58; i++) {
+      const ux = (i * 41 + 9) % 256
+      const uw = 2 + (i % 5) * 1.4
+      urCtx.fillStyle = isDark
+        ? i % 2 === 0 ? "rgba(44, 8, 16, 0.22)" : "rgba(168, 56, 78, 0.14)"
+        : i % 2 === 0 ? "rgba(110, 20, 16, 0.16)" : "rgba(232, 96, 74, 0.14)"
+      urCtx.fillRect(ux, 0, uw, 256)
+    }
+    // Delicate horizontal lacquer sheen streaks
+    for (let y = 0; y < 256; y += 28) {
+      urCtx.fillStyle = isDark ? "rgba(255, 190, 190, 0.04)" : "rgba(255, 232, 208, 0.06)"
+      urCtx.fillRect(0, y, 256, 4)
+    }
+    const urushiTex = new THREE.CanvasTexture(urCanvas)
+    urushiTex.wrapS = THREE.RepeatWrapping
+    urushiTex.wrapT = THREE.RepeatWrapping
+    urushiTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(urushiTex)
+
+    // 3) Shared neutral speckled granite texture (tinted by each material's `color`)
+    const grStoneCanvas = document.createElement("canvas")
+    grStoneCanvas.width = 256
+    grStoneCanvas.height = 256
+    const gsCtx = grStoneCanvas.getContext("2d")!
+    gsCtx.fillStyle = "#e6e3df"
+    gsCtx.fillRect(0, 0, 256, 256)
+    // Soft weathered horizontal strata bands
+    for (let i = 0; i < 16; i++) {
+      const sy = (i * 37) % 256
+      gsCtx.fillStyle = i % 2 === 0 ? "rgba(80, 76, 72, 0.07)" : "rgba(255, 255, 255, 0.08)"
+      gsCtx.fillRect(0, sy, 256, 8 + (i % 4) * 3)
+    }
+    // Crisp granite mineral speckles
+    for (let i = 0; i < 520; i++) {
+      const gx = (i * 97 + 13) % 256
+      const gy = (i * 151 + 29) % 256
+      const gs = 1.5 + (i % 3) * 1.1
+      gsCtx.fillStyle = i % 4 === 0 ? "rgba(255, 255, 255, 0.28)" : "rgba(58, 54, 50, 0.16)"
+      gsCtx.fillRect(gx, gy, gs, gs)
+    }
+    const graniteTex = new THREE.CanvasTexture(grStoneCanvas)
+    graniteTex.wrapS = THREE.RepeatWrapping
+    graniteTex.wrapT = THREE.RepeatWrapping
+    graniteTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(graniteTex)
+
     // ── Courtyard Stone Pedestal Floor ──
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0x2f232e : 0xe5d3ba,
-      roughness: isDark ? 0.68 : 0.85,
-      metalness: isDark ? 0.18 : 0.05,
-    })
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.1, 0.45, 48), floorMat)
+    const floorMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: karesansuiTex,
+        roughness: isDark ? 0.78 : 0.9,
+        metalness: isDark ? 0.12 : 0.02,
+      })
+    )
+    const pedestalSideMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: graniteTex,
+        color: isDark ? 0x45384d : 0xbcae9a,
+        roughness: 0.9,
+        metalness: 0.04,
+      })
+    )
+    const pedestal = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(5.6, 6.1, 0.45, 48)),
+      [pedestalSideMat, floorMat, pedestalSideMat]
+    )
     pedestal.position.y = -0.225
     pedestal.receiveShadow = true
     scene.add(pedestal)
@@ -628,21 +739,28 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     toriiGroup.position.set(0, 0, -1.6)
     scene.add(toriiGroup)
 
-    const lacquerMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0x702030 : 0xb82e24,
-      roughness: 0.38,
-      metalness: 0.2,
-    })
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0xcab6de : 0xd4a648,
-      roughness: 0.3,
-      metalness: 0.72,
-    })
-    const stoneMat = new THREE.MeshStandardMaterial({
-      color: isDark ? 0x4c4154 : 0x6f6860,
-      roughness: 0.9,
-      metalness: 0.05,
-    })
+    const lacquerMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: urushiTex,
+        roughness: 0.36,
+        metalness: 0.18,
+      })
+    )
+    const trimMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xcab6de : 0xd4a648,
+        roughness: 0.3,
+        metalness: 0.72,
+      })
+    )
+    const stoneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: graniteTex,
+        color: isDark ? 0x54485e : 0x7b7369,
+        roughness: 0.9,
+        metalness: 0.04,
+      })
+    )
 
     // Pillars & Stone Bases (Nemaki) — strictly vertical & coaxial so left/right sit dead-center
     ;[-2.2, 2.2].forEach((x) => {
@@ -856,28 +974,20 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     orbGroup.add(orbLight)
 
     // ── Step 1: Lightweight Shrine Courtyard Architecture (Shared Materials & InstancedMesh) ──
-    const disposables: Array<{ dispose: () => void }> = []
-    const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
-      disposables.push(g)
-      return g
-    }
-    const trackMat = <T extends THREE.Material>(m: T): T => {
-      disposables.push(m)
-      return m
-    }
-
     const paleStoneMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x685a73 : 0xcfc4b2,
+        map: graniteTex,
+        color: isDark ? 0x73647f : 0xd9cebc,
         roughness: 0.88,
         metalness: 0.04,
       })
     )
     const pathStoneMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x42364d : 0x9e9281,
+        map: graniteTex,
+        color: isDark ? 0x4b3e57 : 0xa89b8a,
         roughness: 0.86,
-        metalness: 0.06,
+        metalness: 0.05,
       })
     )
     const mossMat = trackMat(
@@ -2883,7 +2993,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     // Circular gravel purification clearing apron (top y = -0.42, cleanly above outerFloor -0.45)
     const clearingApron = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(2.25, 2.45, 0.05, 28)),
-      floorMat
+      [pedestalSideMat, floorMat, pedestalSideMat]
     )
     clearingApron.position.set(basinX, -0.445, basinZ)
     clearingApron.receiveShadow = true
