@@ -2146,29 +2146,36 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     })
 
     // Subtle pair of bamboo trail bollards framing the entrance to the Chōzubachi clearing
-    const trailPostGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.35, 6))
-    const trailCapGeo = trackGeo(new THREE.ConeGeometry(0.16, 0.14, 6))
+    const trailPostGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.12, 6))
+    const trailCollarGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.11, 0.06, 6))
+    const trailCapGeo = trackGeo(new THREE.ConeGeometry(0.2, 0.16, 6))
+    const trailBulbGeo = trackGeo(new THREE.SphereGeometry(0.11, 12, 12))
+    const trailBulbMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xff5a5a : 0xffe49e,
+      })
+    )
     ;[
       { x: 5.95, z: 9.02 },
       { x: 5.95, z: 11.12 },
     ].forEach((tp) => {
       const post = new THREE.Mesh(trailPostGeo, woodRopeMat)
-      post.position.set(tp.x, basinFloorY + 0.67, tp.z)
+      post.position.set(tp.x, basinFloorY + 0.56, tp.z)
       post.castShadow = config.shadows
       scene.add(post)
+
+      const collar = new THREE.Mesh(trailCollarGeo, stoneMat)
+      collar.position.set(tp.x, basinFloorY + 1.15, tp.z)
+      scene.add(collar)
+
+      const bulb = new THREE.Mesh(trailBulbGeo, trailBulbMat)
+      bulb.position.set(tp.x, basinFloorY + 1.27, tp.z)
+      scene.add(bulb)
+
       const cap = new THREE.Mesh(trailCapGeo, stoneMat)
-      cap.position.set(tp.x, basinFloorY + 1.4, tp.z)
+      cap.position.set(tp.x, basinFloorY + 1.44, tp.z)
+      cap.castShadow = config.shadows
       scene.add(cap)
-      const bead = new THREE.Mesh(
-        trackGeo(new THREE.SphereGeometry(0.075, 10, 10)),
-        trackMat(
-          new THREE.MeshBasicMaterial({
-            color: isDark ? 0xff4d4d : 0xffe08a,
-          })
-        )
-      )
-      bead.position.set(tp.x, basinFloorY + 1.22, tp.z)
-      scene.add(bead)
     })
 
     // Circular gravel purification clearing apron (top y = -0.42, cleanly above outerFloor -0.45)
@@ -2229,25 +2236,27 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     bFoot.receiveShadow = true
     basinGroup.add(bFoot)
 
-    // Carved outer hollowed stone rim (built cleanly via Tube/Lathe so the interior REALLY looks recessed!)
+    // Carved hollowed stone basin — CCW winding (outer wall bottom→top, lip, inner wall top→bottom) so normals face OUT!
     const lathePts = [
-      new THREE.Vector2(0.01, 0.18),
-      new THREE.Vector2(0.56, 0.18), // inner basin floor
-      new THREE.Vector2(0.62, 0.84), // inner wall top
-      new THREE.Vector2(0.86, 0.86), // carved lip rim
-      new THREE.Vector2(0.92, 0.68), // outer shoulder
+      new THREE.Vector2(0.01, 0.18), // bottom center
       new THREE.Vector2(0.76, 0.18), // outer base
-      new THREE.Vector2(0.01, 0.18),
+      new THREE.Vector2(0.92, 0.56), // outer lower belly
+      new THREE.Vector2(0.94, 0.72), // outer upper shoulder
+      new THREE.Vector2(0.86, 0.86), // outer carved lip
+      new THREE.Vector2(0.62, 0.85), // inner top lip
+      new THREE.Vector2(0.56, 0.18), // inner basin floor
+      new THREE.Vector2(0.01, 0.18), // close inner center
     ]
-    const basinBodyGeo = trackGeo(new THREE.LatheGeometry(lathePts, 18))
+    const basinBodyGeo = trackGeo(new THREE.LatheGeometry(lathePts, 24))
+    basinBodyGeo.computeVertexNormals()
     const basinBody = new THREE.Mesh(basinBodyGeo, paleStoneMat)
     basinBody.castShadow = config.shadows
     basinBody.receiveShadow = true
     basinGroup.add(basinBody)
 
-    // Decorative gold/violet collar band
+    // Decorative gold/violet collar band snug around the stone belly
     const basinBand = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry(0.88, 0.032, 8, 24)),
+      trackGeo(new THREE.TorusGeometry(0.935, 0.032, 10, 28)),
       trimMat
     )
     basinBand.rotation.x = Math.PI / 2
@@ -2338,43 +2347,43 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     waterRipple.visible = false
     basinGroup.add(waterRipple)
 
-    // Small carved stone signpost behind the basin bearing "影 About Me"
+    // Small carved stone signpost behind the basin bearing "影 ・ About Me" (sized cleanly with margin)
     const signCanvas = document.createElement("canvas")
-    signCanvas.width = 256
-    signCanvas.height = 128
+    signCanvas.width = 320
+    signCanvas.height = 140
     const sgCtx = signCanvas.getContext("2d")!
     sgCtx.fillStyle = isDark ? "#1a111a" : "#2f2722"
-    sgCtx.fillRect(0, 0, 256, 128)
+    sgCtx.fillRect(0, 0, 320, 140)
     sgCtx.strokeStyle = isDark ? "#c8b8ff" : "#d4a648"
     sgCtx.lineWidth = 6
-    sgCtx.strokeRect(8, 8, 240, 112)
+    sgCtx.strokeRect(10, 10, 300, 120)
     sgCtx.fillStyle = isDark ? "#ffe4e6" : "#fff1c2"
-    sgCtx.font = "bold 40px serif"
+    sgCtx.font = "bold 32px serif"
     sgCtx.textAlign = "center"
     sgCtx.textBaseline = "middle"
-    sgCtx.fillText("影 ・ About Me", 128, 48)
-    sgCtx.font = "600 19px monospace"
+    sgCtx.fillText("影 ・ About Me", 160, 52)
+    sgCtx.font = "600 18px monospace"
     sgCtx.fillStyle = isDark ? "#f87171" : "#f4d58d"
-    sgCtx.fillText("DRAIN BASIN ×3", 128, 92)
+    sgCtx.fillText("DRAIN BASIN ×3", 160, 96)
     const signTex = new THREE.CanvasTexture(signCanvas)
     signTex.colorSpace = THREE.SRGBColorSpace
     disposables.push(signTex)
 
-    const signPost = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 1.4, 0.12)), woodRopeMat)
-    signPost.position.set(1.02, 0.7, -0.78)
+    const signPost = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 1.44, 0.12)), woodRopeMat)
+    signPost.position.set(1.16, 0.72, -0.72)
     basinGroup.add(signPost)
     const signBoard = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.18, 0.56, 0.08)),
+      trackGeo(new THREE.BoxGeometry(1.34, 0.6, 0.08)),
       trackMat(new THREE.MeshStandardMaterial({ color: isDark ? 0x2a1d28 : 0x5c4338, roughness: 0.85 }))
     )
-    signBoard.position.set(1.02, 1.28, -0.74)
-    signBoard.rotation.y = -0.52
+    signBoard.position.set(1.16, 1.32, -0.68)
+    signBoard.rotation.y = -1.28 // faces cleanly down the front-right Sandō path toward approaching walker
     basinGroup.add(signBoard)
     const signFace = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(1.1, 0.48)),
+      trackGeo(new THREE.PlaneGeometry(1.24, 0.52)),
       trackMat(new THREE.MeshBasicMaterial({ map: signTex, toneMapped: false }))
     )
-    signFace.position.set(0, 0, 0.045)
+    signFace.position.set(0, 0, 0.046)
     signBoard.add(signFace)
 
     // Animated Bamboo Water Ladle (Hishaku) resting across the basin rim
