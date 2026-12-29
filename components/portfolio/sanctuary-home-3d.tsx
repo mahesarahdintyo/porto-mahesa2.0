@@ -3124,18 +3124,56 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     sealFlare.position.y = 0.24
     basinGroup.add(sealFlare)
 
+    // Shared procedural drifting water caustics texture (Chōzubachi basin + 2 mini-ponds)
+    const wCaustCanvas = document.createElement("canvas")
+    wCaustCanvas.width = 256
+    wCaustCanvas.height = 256
+    const wcCtx = wCaustCanvas.getContext("2d")!
+    wcCtx.fillStyle = isDark ? "#3d1222" : "#3f93ad"
+    wcCtx.fillRect(0, 0, 256, 256)
+    // Layered soft organic caustic wave cells & specular highlights
+    for (let i = 0; i < 36; i++) {
+      const cx = (i * 73 + 17) % 256
+      const cy = (i * 109 + 31) % 256
+      const rx = 20 + (i % 4) * 10
+      const ry = 12 + (i % 3) * 8
+      wcCtx.strokeStyle = isDark
+        ? i % 3 === 0 ? "rgba(255, 110, 120, 0.34)" : "rgba(180, 38, 62, 0.28)"
+        : i % 3 === 0 ? "rgba(220, 252, 255, 0.42)" : "rgba(128, 224, 240, 0.3)"
+      wcCtx.lineWidth = i % 2 === 0 ? 2.4 : 1.6
+      wcCtx.beginPath()
+      wcCtx.ellipse(cx, cy, rx, ry, (i * 0.55) % Math.PI, 0, Math.PI * 2)
+      wcCtx.stroke()
+    }
+    for (let i = 0; i < 28; i++) {
+      const sx = (i * 97 + 43) % 256
+      const sy = (i * 61 + 19) % 256
+      const sr = 2.2 + (i % 3) * 1.4
+      wcCtx.fillStyle = isDark ? "rgba(255, 190, 196, 0.26)" : "rgba(240, 255, 255, 0.46)"
+      wcCtx.beginPath()
+      wcCtx.arc(sx, sy, sr, 0, Math.PI * 2)
+      wcCtx.fill()
+    }
+    const waterCausticsTex = new THREE.CanvasTexture(wCaustCanvas)
+    waterCausticsTex.wrapS = THREE.RepeatWrapping
+    waterCausticsTex.wrapT = THREE.RepeatWrapping
+    waterCausticsTex.repeat.set(1.5, 1.5)
+    waterCausticsTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(waterCausticsTex)
+
     // Animated Water Surface Disc inside the basin (drops smoothly 100% -> 66% -> 33% -> 0%)
     const waterFullY = 0.78
     const waterEmptyY = 0.215
     const waterMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x6e1b2c : 0x4ea8c4,
-        emissive: isDark ? 0x991b1b : 0x1d6b80,
-        emissiveIntensity: isDark ? 0.45 : 0.28,
-        roughness: 0.14,
-        metalness: 0.35,
+        map: waterCausticsTex,
+        emissive: isDark ? 0xbb2438 : 0x2c89a6,
+        emissiveMap: waterCausticsTex,
+        emissiveIntensity: isDark ? 0.52 : 0.36,
+        roughness: 0.12,
+        metalness: 0.32,
         transparent: true,
-        opacity: isDark ? 0.84 : 0.78,
+        opacity: isDark ? 0.86 : 0.8,
       })
     )
     const waterDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.6, 24)), waterMat)
@@ -3375,39 +3413,92 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       scene.add(stone)
     })
 
-    // C2. Two shallow reflective mini-ponds flanking the outer meadow (lily pads or crimson mirror)
+    // C2. Two shallow reflective mini-ponds flanking the outer meadow (veined lily pads or crimson mirror mist)
     const pondWaterMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x421426 : 0x5ca8bd,
-        emissive: isDark ? 0x591224 : 0x1b5c70,
-        emissiveIntensity: isDark ? 0.36 : 0.2,
+        map: waterCausticsTex,
+        emissive: isDark ? 0x8f1a2e : 0x227994,
+        emissiveMap: waterCausticsTex,
+        emissiveIntensity: isDark ? 0.46 : 0.3,
         roughness: 0.08,
-        metalness: 0.65,
+        metalness: 0.58,
         transparent: true,
-        opacity: isDark ? 0.88 : 0.82,
+        opacity: isDark ? 0.9 : 0.84,
       })
     )
     const pondRimMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: isDark ? 0x3b3144 : 0x8a8275,
+        map: graniteTex,
+        color: isDark ? 0x44394f : 0x938a7c,
         roughness: 0.9,
       })
     )
+    // Veined painted lotus lily-pad texture (Hanami ponds)
+    const lpCanvas = document.createElement("canvas")
+    lpCanvas.width = 128
+    lpCanvas.height = 128
+    const lpCtx = lpCanvas.getContext("2d")!
+    lpCtx.clearRect(0, 0, 128, 128)
+    const lpGrad = lpCtx.createRadialGradient(64, 64, 6, 64, 64, 58)
+    lpGrad.addColorStop(0.0, "#6fa65e")
+    lpGrad.addColorStop(0.75, "#4d8242")
+    lpGrad.addColorStop(1.0, "#3b6633")
+    lpCtx.fillStyle = lpGrad
+    lpCtx.beginPath()
+    lpCtx.moveTo(64, 64)
+    lpCtx.arc(64, 64, 56, 0.24, Math.PI * 2 - 0.24)
+    lpCtx.closePath()
+    lpCtx.fill()
+    // Delicate radiating leaf veins
+    lpCtx.strokeStyle = "rgba(182, 224, 152, 0.46)"
+    lpCtx.lineWidth = 1.6
+    for (let v = 0; v < 12; v++) {
+      const va = 0.42 + (v / 11) * (Math.PI * 2 - 0.84)
+      lpCtx.beginPath()
+      lpCtx.moveTo(64, 64)
+      lpCtx.lineTo(64 + Math.cos(va) * 51, 64 + Math.sin(va) * 51)
+      lpCtx.stroke()
+    }
+    // Dew highlight
+    lpCtx.fillStyle = "rgba(235, 255, 255, 0.55)"
+    lpCtx.beginPath()
+    lpCtx.arc(50, 48, 3.2, 0, Math.PI * 2)
+    lpCtx.fill()
+    const lilyPadTex = new THREE.CanvasTexture(lpCanvas)
+    lilyPadTex.colorSpace = THREE.SRGBColorSpace
+    disposables.push(lilyPadTex)
+
     const lilyMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x4f7d47, roughness: 0.82 })
+      new THREE.MeshStandardMaterial({
+        map: lilyPadTex,
+        alphaTest: 0.4,
+        side: THREE.DoubleSide,
+        roughness: 0.72,
+      })
     )
     const lotusMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xfad4e0,
         emissive: 0xe67e9d,
-        emissiveIntensity: 0.22,
-        roughness: 0.65,
+        emissiveIntensity: 0.25,
+        roughness: 0.58,
       })
     )
     const pondWaterGeo = trackGeo(new THREE.CircleGeometry(1, 24))
     const pondRippleGeo = trackGeo(new THREE.RingGeometry(0.16, 0.24, 24))
-    const lilyGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.025, 10, 1, false, 0, Math.PI * 1.82))
-    const lotusGeo = trackGeo(new THREE.OctahedronGeometry(0.11, 0))
+    const lilyGeo = trackGeo(new THREE.PlaneGeometry(0.62, 0.62))
+    const lotusGeo = trackGeo(new THREE.OctahedronGeometry(0.095, 0))
+    const pondMistReflectMat = isDark
+      ? trackMat(
+          new THREE.MeshBasicMaterial({
+            color: 0xef4444,
+            transparent: true,
+            opacity: 0.14,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        )
+      : null
 
     ;[
       { x: -8.9, z: 6.2, rx: 2.6, rz: 1.95, ry: 0.28 },
@@ -3440,7 +3531,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         pg.add(pebble)
       }
 
-      // Hanami: floating lily pads & soft pink lotus buds
+      // Hanami: floating veined lily pads & layered soft pink lotus buds; Yūrei: eerie crimson reflection glow
       if (!isDark) {
         const pads = [
           { x: -0.75, z: -0.35, s: 1.0, lotus: true },
@@ -3450,17 +3541,29 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         ]
         pads.forEach((lp, li) => {
           const pad = new THREE.Mesh(lilyGeo, lilyMat)
+          pad.rotation.x = -Math.PI / 2
           pad.position.set(lp.x, 0.028, lp.z)
           pad.scale.setScalar(lp.s)
-          pad.rotation.y = li * 1.4
+          pad.rotation.z = li * 1.4
           pg.add(pad)
           if (lp.lotus) {
             const bud = new THREE.Mesh(lotusGeo, lotusMat)
-            bud.position.set(lp.x, 0.09, lp.z)
-            bud.scale.set(1.0, 0.75, 1.0)
+            bud.position.set(lp.x, 0.08, lp.z)
+            bud.scale.set(1.0, 0.72, 1.0)
             pg.add(bud)
+            const bud2 = new THREE.Mesh(lotusGeo, lotusMat)
+            bud2.position.set(lp.x, 0.068, lp.z)
+            bud2.rotation.y = Math.PI * 0.25
+            bud2.scale.set(1.32, 0.46, 1.32)
+            pg.add(bud2)
           }
         })
+      } else if (pondMistReflectMat) {
+        const glowDisc = new THREE.Mesh(pondWaterGeo, pondMistReflectMat)
+        glowDisc.rotation.x = -Math.PI / 2
+        glowDisc.scale.set(pd.rx * 0.62, pd.rz * 0.62, 1)
+        glowDisc.position.set(pIdx === 0 ? -0.3 : 0.25, 0.024, -0.15)
+        pg.add(glowDisc)
       }
 
       // Expanding animated surface ripple ring
@@ -4410,7 +4513,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       celestialHalo.scale.set(celestialPulse, celestialPulse, 1)
       cloudRing.rotation.y += 0.00045
 
-      // Animate mini-pond water ripples, swaying Chōchin lanterns & weaving Fireflies / Onibi
+      // Animate drifting water caustics, mini-pond ripples, swaying Chōchin lanterns & weaving Fireflies / Onibi
+      waterCausticsTex.offset.x = (elapsed * 0.032) % 1
+      waterCausticsTex.offset.y = Math.sin(elapsed * 0.22) * 0.08
       for (let i = 0; i < pondRippleRings.length; i++) {
         const pr = pondRippleRings[i]
         const cyc = (elapsed * 0.36 + pr.phase) % 1
