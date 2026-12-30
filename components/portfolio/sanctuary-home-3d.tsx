@@ -4625,12 +4625,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               orbGroup.position.z
             )
           } else {
-            // Soft Look-Ahead Follow: gently leans 35% toward the orb around the shrine
-            camTargetGoal.set(
-              THREE.MathUtils.clamp(orbGroup.position.x * 0.36, -2.5, 2.5),
-              1.85 - Math.max(0, orbGroup.position.z - 2.0) * 0.06,
-              THREE.MathUtils.clamp(orbGroup.position.z * 0.34, -2.6, 2.6)
-            )
+            // Kuil (Sanctuary) mode: orbit strictly around the shrine center, independent of the orb
+            camTargetGoal.copy(defaultTarget)
           }
         }
 
