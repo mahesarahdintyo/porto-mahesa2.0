@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useRef } from "react"
+import React, { useState, useEffect, useRef, useCallback } from "react"
 import { useHanakageTheme } from "./theme-provider"
 import { playZenSound } from "@/lib/sound"
 import { Maximize2, Minimize2, X } from "lucide-react"
@@ -83,6 +83,35 @@ export const SHRINES: ShrineInfo[] = [
   },
 ]
 
+const READY_GATED_SHRINES = new Set<ShrineId>(["hero"])
+
+const GATE_FLAVOR: Record<ShrineId, { hanami: string; yurei: string }> = {
+  hero: {
+    hanami: "Entering Hanami Sanctuary…",
+    yurei: "Crossing the Yūrei Veil…",
+  },
+  about: {
+    hanami: "Ripples stir the Reflection Basin…",
+    yurei: "Peering into the dark mirror…",
+  },
+  experience: {
+    hanami: "Stepping onto the Path of Seasons…",
+    yurei: "Footsteps echo through the fog…",
+  },
+  projects: {
+    hanami: "Unfurling the Gallery of Ema…",
+    yurei: "Unsealing the cursed plaques…",
+  },
+  skills: {
+    hanami: "Shaking the Omikuji fortune…",
+    yurei: "Drawing a forbidden omen…",
+  },
+  contact: {
+    hanami: "Lighting the Prayer Altar…",
+    yurei: "Summoning the blood lantern…",
+  },
+}
+
 interface ShrineChamberModalProps {
   activeShrine: ShrineId | null
   onClose: () => void
@@ -98,7 +127,12 @@ export function ShrineChamberModal({
   const isDark = theme === "yurei"
 
   const [doorsOpen, setDoorsOpen] = useState(false)
-  const [modalVisible, setModalVisible] = useState(false)
+  const [closingOut, setClosingOut] = useState(false)
+  const [gatePhase, setGatePhase] = useState<"confirm" | "loading" | "open">("confirm")
+  const [overlayMounted, setOverlayMounted] = useState(true)
+  const [mountChamber, setMountChamber] = useState(false)
+  const [gateProgress, setGateProgress] = useState(0)
+  const [chamberReady, setChamberReady] = useState(false)
   const [hudPinned, setHudPinned] = useState(false)
   const [edgeTop, setEdgeTop] = useState(false)
   const [edgeBottom, setEdgeBottom] = useState(false)
@@ -108,37 +142,116 @@ export function ShrineChamberModal({
   const isClosingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const wasOpenRef = useRef(false)
+  const prevShrineRef = useRef<ShrineId | null>(null)
+  const readyWaitStartRef = useRef(0)
   const isImmersiveHome = activeShrine === "hero"
 
-  // Open Shoji doors only after WebGL/chamber paints its first frame so sliding stays butter-smooth
+  const handleChamberReady = useCallback(() => {
+    setChamberReady(true)
+  }, [])
+
+  // 3-Stage Naruto-style Gate Confirm -> Sacred Seal Loading -> Deferred Heavy 3D Mount -> Shoji Open
+  // CRITICAL: Defer mounting the heavy Three.js scene until AFTER the Confirm Strike paints,
+  // eliminating the main-thread freeze on click so feedback is instantaneous (<16ms)!
   useEffect(() => {
-    if (activeShrine && !wasOpenRef.current) {
-      wasOpenRef.current = true
-      isClosingRef.current = false
-      setDoorsOpen(false)
-      setModalVisible(false)
-      playZenSound("shoji", isDark)
-      let raf1 = 0
-      let raf2 = 0
-      let openTimer: ReturnType<typeof setTimeout> | null = null
-      raf1 = requestAnimationFrame(() => {
-        setModalVisible(true)
-        raf2 = requestAnimationFrame(() => {
-          openTimer = setTimeout(() => setDoorsOpen(true), 140)
-        })
-      })
-      return () => {
-        cancelAnimationFrame(raf1)
-        cancelAnimationFrame(raf2)
-        if (openTimer) clearTimeout(openTimer)
-      }
-    }
     if (!activeShrine) {
       wasOpenRef.current = false
-      setModalVisible(false)
+      prevShrineRef.current = null
+      setClosingOut(false)
       setDoorsOpen(false)
+      setGatePhase("confirm")
+      setOverlayMounted(true)
+      setMountChamber(false)
+      setGateProgress(0)
+      setChamberReady(false)
+      return
+    }
+
+    const isFreshOpen = !wasOpenRef.current
+    const isSwitch = wasOpenRef.current && prevShrineRef.current !== activeShrine
+    if (!isFreshOpen && !isSwitch) return
+
+    wasOpenRef.current = true
+    prevShrineRef.current = activeShrine
+    isClosingRef.current = false
+    readyWaitStartRef.current = performance.now()
+
+    setClosingOut(false)
+    setDoorsOpen(false)
+    setGatePhase("confirm")
+    setOverlayMounted(true)
+    setMountChamber(false)
+    setGateProgress(isFreshOpen ? 22 : 36)
+    setChamberReady(!READY_GATED_SHRINES.has(activeShrine))
+    playZenSound("gateSelect", isDark)
+
+    // Let the browser paint the Confirm Strike flash + speedlines + kanji stamp FIRST,
+    // THEN switch to active loading seal and mount the heavy 3D chamber behind it!
+    let mountTimer: ReturnType<typeof setTimeout> | null = null
+    let raf1 = 0
+    let raf2 = 0
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        mountTimer = setTimeout(() => {
+          setGatePhase("loading")
+          setMountChamber(true)
+        }, isFreshOpen ? 260 : 190)
+      })
+    })
+
+    const progressTick = setInterval(() => {
+      setGateProgress((prev) => {
+        if (prev >= 88) return prev
+        return Math.min(88, prev + (READY_GATED_SHRINES.has(activeShrine) ? 8 : 20))
+      })
+    }, 75)
+
+    // Hard safety cap so a user can never get stuck on loading
+    const safetyTimer = setTimeout(() => {
+      setMountChamber(true)
+      setChamberReady(true)
+    }, 2800)
+
+    return () => {
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+      if (mountTimer) clearTimeout(mountTimer)
+      clearInterval(progressTick)
+      clearTimeout(safetyTimer)
     }
   }, [activeShrine, isDark])
+
+  // Once the chamber is mounted & reports ready AND minimum dramatic seal display elapsed -> open Shoji!
+  useEffect(() => {
+    if (!activeShrine || !mountChamber || !chamberReady || gatePhase === "open") return
+    const minDuration = READY_GATED_SHRINES.has(activeShrine) ? 820 : 560
+    const elapsed = performance.now() - readyWaitStartRef.current
+    const waitMs = Math.max(0, minDuration - elapsed)
+
+    let unmountTimer: ReturnType<typeof setTimeout> | null = null
+    let openRaf1 = 0
+    let openRaf2 = 0
+    const finishTimer = setTimeout(() => {
+      setGateProgress(100)
+      setGatePhase("open")
+      playZenSound("shoji", isDark)
+      openRaf1 = requestAnimationFrame(() => {
+        openRaf2 = requestAnimationFrame(() => {
+          setDoorsOpen(true)
+        })
+      })
+      unmountTimer = setTimeout(() => {
+        setOverlayMounted(false)
+      }, 320)
+    }, waitMs)
+
+    return () => {
+      clearTimeout(finishTimer)
+      if (unmountTimer) clearTimeout(unmountTimer)
+      cancelAnimationFrame(openRaf1)
+      cancelAnimationFrame(openRaf2)
+    }
+  }, [activeShrine, mountChamber, chamberReady, gatePhase, isDark])
 
   // Reset scroll position when switching chambers (without double-remounting WebGL)
   useEffect(() => {
@@ -154,10 +267,13 @@ export function ShrineChamberModal({
     playZenSound("shoji", isDark)
     playZenSound("wood", isDark)
     setTimeout(() => {
-      setModalVisible(false)
-      onClose()
-      isClosingRef.current = false
-    }, 520)
+      setClosingOut(true)
+      setTimeout(() => {
+        setMountChamber(false)
+        onClose()
+        isClosingRef.current = false
+      }, 180)
+    }, 420)
   }
 
   const handleWarp = (id: ShrineId) => {
@@ -249,11 +365,13 @@ export function ShrineChamberModal({
   const showDock = !isImmersiveHome || hudPinned || edgeBottom || dockHovered
 
   const renderChamber = () => {
+    if (!mountChamber) return null
     switch (activeShrine) {
       case "hero":
         return (
           <SanctuaryHome3D
             onWarp={handleWarp}
+            onReady={handleChamberReady}
             hudPinned={hudPinned}
             onToggleHud={() => {
               setHudPinned((p) => !p)
@@ -287,8 +405,8 @@ export function ShrineChamberModal({
         background: isDark
           ? "radial-gradient(ellipse 80% 70% at 50% 35%, rgba(28, 12, 16, 0.96) 0%, rgba(8, 5, 8, 0.98) 100%)"
           : "radial-gradient(ellipse 85% 75% at 50% 30%, rgba(254, 249, 240, 0.96) 0%, rgba(242, 230, 210, 0.98) 100%)",
-        opacity: modalVisible ? 1 : 0,
-        transition: "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        opacity: closingOut ? 0 : 1,
+        transition: closingOut ? "opacity 180ms ease-out" : "none",
         willChange: "opacity",
       }}
     >
@@ -383,6 +501,185 @@ export function ShrineChamberModal({
           }}
         />
       </div>
+
+      {/* ── Naruto-Inspired Gate Confirm Strike & Sacred Seal Loading Overlay (All 6 Gates!) ── */}
+      {overlayMounted && (
+        <div
+          className="absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(circle at 50% 48%, rgba(88, 12, 22, 0.94) 0%, rgba(10, 4, 8, 0.98) 70%)"
+              : "radial-gradient(circle at 50% 48%, rgba(255, 250, 238, 0.96) 0%, rgba(244, 226, 200, 0.98) 72%)",
+            opacity: gatePhase === "open" ? 0 : 1,
+            transition: gatePhase === "open" ? "opacity 260ms ease-out" : "none",
+            pointerEvents: gatePhase === "open" ? "none" : "auto",
+          }}
+          aria-live="polite"
+        >
+          {/* Radial Anime Speedlines */}
+          <div
+            className="absolute -inset-24 pointer-events-none"
+            style={{
+              backgroundImage: isDark
+                ? "repeating-conic-gradient(from 0deg at 50% 50%, rgba(239,68,68,0.22) 0deg 2deg, transparent 2deg 11deg)"
+                : "repeating-conic-gradient(from 0deg at 50% 50%, rgba(212,166,72,0.26) 0deg 2.2deg, rgba(244,114,182,0.12) 2.2deg 4deg, transparent 4deg 13deg)",
+              maskImage: "radial-gradient(circle at 50% 50%, transparent 16%, black 42%, transparent 78%)",
+              WebkitMaskImage: "radial-gradient(circle at 50% 50%, transparent 16%, black 42%, transparent 78%)",
+              animation: "hanakage-gate-speedlines 0.9s ease-out forwards",
+            }}
+          />
+
+          {/* Subtle Yūrei CRT Scanlines */}
+          {isDark && (
+            <div
+              className="absolute inset-0 pointer-events-none opacity-25"
+              style={{
+                backgroundImage:
+                  "repeating-linear-gradient(0deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 4px)",
+              }}
+            />
+          )}
+
+          {/* Opening Impact Flash */}
+          {gatePhase === "confirm" && (
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background: isDark
+                  ? "radial-gradient(circle, rgba(239,68,68,0.8) 0%, rgba(127,29,29,0.25) 55%, transparent 100%)"
+                  : "radial-gradient(circle, rgba(255,252,240,0.95) 0%, rgba(252,211,77,0.45) 52%, transparent 100%)",
+                animation: "hanakage-gate-flash-out 0.34s ease-out forwards",
+              }}
+            />
+          )}
+
+          {/* Spinning Sacred Seal Rings + Gate Artifact & Kanji Stamp */}
+          <div className="relative flex items-center justify-center w-48 h-48 sm:w-56 sm:h-56">
+            {/* Outer dashed seal ring */}
+            <div
+              className="absolute inset-0 rounded-full border-2 border-dashed"
+              style={{
+                borderColor: isDark ? "rgba(239,68,68,0.58)" : "rgba(178,58,46,0.48)",
+                boxShadow: isDark
+                  ? "0 0 36px rgba(220,38,38,0.36), inset 0 0 28px rgba(153,27,27,0.28)"
+                  : "0 0 32px rgba(245,158,11,0.28), inset 0 0 24px rgba(244,114,182,0.16)",
+                animation: isDark
+                  ? "hanakage-gate-ring-spin 5.5s linear infinite"
+                  : "hanakage-gate-ring-spin 7.5s linear infinite",
+              }}
+            />
+            {/* Inner counter-rotating ring */}
+            <div
+              className="absolute inset-4 rounded-full border"
+              style={{
+                borderColor: isDark ? "rgba(248,113,113,0.45)" : "rgba(212,166,72,0.68)",
+                animation: "hanakage-gate-ring-spin-rev 4.2s linear infinite",
+              }}
+            >
+              <span
+                className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full"
+                style={{
+                  background: isDark ? "#ef4444" : "#d97706",
+                  boxShadow: isDark ? "0 0 12px #ef4444" : "0 0 10px #f59e0b",
+                }}
+              />
+            </div>
+
+            {/* Gate artifact emblem + stamped kanji */}
+            <div
+              className="relative flex flex-col items-center justify-center"
+              style={{
+                animation: isDark
+                  ? "hanakage-gate-stamp-yurei 0.34s cubic-bezier(0.22, 1, 0.36, 1) both"
+                  : "hanakage-gate-stamp-hanami 0.34s cubic-bezier(0.22, 1, 0.36, 1) both",
+              }}
+            >
+              <img
+                src={isDark ? currentInfo.yureiImg : currentInfo.hanamiImg}
+                alt={currentInfo.artifactName}
+                className="w-24 h-24 sm:w-28 sm:h-28 object-contain select-none"
+                style={{
+                  filter: isDark
+                    ? "drop-shadow(0 0 22px rgba(239,68,68,0.65))"
+                    : "drop-shadow(0 10px 24px rgba(178,58,46,0.28))",
+                }}
+                draggable={false}
+              />
+              <span
+                className="absolute -bottom-1 text-3xl sm:text-4xl font-serif font-bold leading-none select-none"
+                style={{
+                  color: isDark ? "#fecaca" : "#9c2f24",
+                  textShadow: isDark
+                    ? "0 0 20px rgba(239,68,68,0.95), 2px 0 0 rgba(56,189,248,0.45)"
+                    : "0 2px 12px rgba(255,248,220,0.95), 0 0 16px rgba(245,158,11,0.5)",
+                }}
+              >
+                {currentInfo.kanji}
+              </span>
+            </div>
+          </div>
+
+          {/* Gate Title & Atmospheric Flavor Subtitle */}
+          <div className="mt-6 text-center px-6">
+            <div
+              className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.3em] mb-1"
+              style={{ color: isDark ? "#f87171" : "#9c2f24" }}
+            >
+              <span>0{currentIdx + 1} / 06</span>
+              <span>·</span>
+              <span>{currentInfo.artifactName}</span>
+            </div>
+            <h2
+              className="hanakage-heading text-2xl sm:text-3xl font-bold tracking-wide"
+              style={{
+                color: isDark ? "#ffe4e6" : "#3b231d",
+                textShadow: isDark ? "0 0 24px rgba(239,68,68,0.5)" : "none",
+              }}
+            >
+              {currentInfo.name}
+            </h2>
+            <p
+              className="mt-1.5 text-xs font-serif italic opacity-80"
+              style={{ color: isDark ? "#fca5a5" : "#7c4a32" }}
+            >
+              {GATE_FLAVOR[activeShrine][isDark ? "yurei" : "hanami"]}
+            </p>
+          </div>
+
+          {/* Ink-Brush Progress Bar (synced to real WebGL onReady!) */}
+          <div className="mt-6 w-56 sm:w-64">
+            <div
+              className="h-1.5 w-full rounded-full overflow-hidden border"
+              style={{
+                borderColor: isDark ? "rgba(239,68,68,0.38)" : "rgba(178,58,46,0.28)",
+                background: isDark ? "rgba(255,255,255,0.06)" : "rgba(178,58,46,0.1)",
+              }}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-150"
+                style={{
+                  width: `${gateProgress}%`,
+                  backgroundSize: "200% 100%",
+                  backgroundImage: isDark
+                    ? "linear-gradient(90deg, #7f1d1d 0%, #ef4444 45%, #fca5a5 60%, #991b1b 100%)"
+                    : "linear-gradient(90deg, #b23a2e 0%, #e07a5f 45%, #fcd34d 65%, #b23a2e 100%)",
+                  animation: "hanakage-gate-shimmer 1.1s linear infinite",
+                  boxShadow: isDark
+                    ? "0 0 12px rgba(239,68,68,0.75)"
+                    : "0 0 10px rgba(245,158,11,0.5)",
+                }}
+              />
+            </div>
+            <div
+              className="mt-2 flex items-center justify-between text-[9px] font-mono uppercase tracking-widest opacity-65"
+              style={{ color: isDark ? "#fca5a5" : "#8e2b20" }}
+            >
+              <span>{chamberReady ? "Seal Broken" : isDark ? "Breaking Seal" : "Awakening"}</span>
+              <span>{Math.round(gateProgress)}%</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── TOP COMPACT CHAMBER HUD (floats & auto-hides to top edge in immersive Home 3D) ── */}
       <header

@@ -197,6 +197,7 @@ function createPlaceholderScreenCanvas(isDark: boolean): {
 
 interface SanctuaryHome3DProps {
   onWarp: (id: ShrineId) => void
+  onReady?: () => void
   hudPinned?: boolean
   onToggleHud?: () => void
   isFullscreen?: boolean
@@ -206,6 +207,7 @@ interface SanctuaryHome3DProps {
 
 export function SanctuaryHome3D({
   onWarp,
+  onReady,
   hudPinned = false,
   onToggleHud,
   isFullscreen = false,
@@ -271,6 +273,8 @@ export function SanctuaryHome3D({
   const triggerOniAwakenRef = useRef<() => void>(() => {})
   const calmOniRef = useRef<(reason?: string) => void>(() => {})
   const onWarpRef = useRef(onWarp)
+  const onReadyRef = useRef(onReady)
+  onReadyRef.current = onReady
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const orbAwakenedRef = useRef(false)
   const screenRevealedRef = useRef(false)
@@ -553,7 +557,10 @@ export function SanctuaryHome3D({
 
   // Main Three.js Real-Time WebGL Scene
   useEffect(() => {
-    if (!config.useWebGL) return
+    if (!config.useWebGL) {
+      onReadyRef.current?.()
+      return
+    }
     const container = mountRef.current
     if (!container) return
 
@@ -5901,8 +5908,13 @@ export function SanctuaryHome3D({
       }
 
       renderer.render(scene, camera)
+      if (!readySignaled) {
+        readySignaled = true
+        onReadyRef.current?.()
+      }
     }
 
+    let readySignaled = false
     animate()
 
     return () => {

@@ -746,20 +746,11 @@ export function ShrineCourtyard() {
   }
 
   const handleOpenShrine = useCallback((id: ShrineId) => {
-    // Trigger ripple effect
+    // Trigger instant ripple feedback and immediately open the Naruto-style gate confirm modal
     setRippleShrine(id)
-    setTimeout(() => setRippleShrine(null), 700)
-
-    if (soundEnabled) {
-      if (id === "about") playZenSound("water", isDark)
-      else if (id === "experience") playZenSound("wood", isDark)
-      else if (id === "projects") playZenSound("wood", isDark)
-      else if (id === "skills") playZenSound("bamboo", isDark)
-      else if (id === "contact") playZenSound("flame", isDark)
-      else playZenSound("gong", isDark)
-    }
+    setTimeout(() => setRippleShrine(null), 650)
     setActiveShrine(id)
-  }, [soundEnabled, isDark])
+  }, [])
 
   const toggleSound = () => {
     setSoundEnabled((prev) => {

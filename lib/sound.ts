@@ -34,6 +34,7 @@ export function playZenSound(
     | "bamboo"
     | "flame"
     | "matsuri"
+    | "gateSelect"
     | "blackout"
     | "jumpscare"
     | "oniWarn" = "chime",
@@ -162,6 +163,73 @@ export function playZenSound(
       gain.connect(ctx.destination)
       osc.start(now)
       osc.stop(now + 0.09)
+      return
+    }
+
+    if (type === "gateSelect") {
+      if (!isDark) {
+        // Hanami: Joyful Naruto-style character-select confirm — bright punch + sparkling ascending chime chord!
+        const thump = ctx.createOscillator()
+        const thumpG = ctx.createGain()
+        thump.type = "sine"
+        thump.frequency.setValueAtTime(195, now)
+        thump.frequency.exponentialRampToValueAtTime(62, now + 0.14)
+        thumpG.gain.setValueAtTime(0.2, now)
+        thumpG.gain.exponentialRampToValueAtTime(0.0001, now + 0.16)
+        thump.connect(thumpG)
+        thumpG.connect(ctx.destination)
+        thump.start(now)
+        thump.stop(now + 0.18)
+
+        ;[587.33, 880, 1174.66, 1479.98].forEach((freq, i) => {
+          const t0 = now + i * 0.032
+          const osc = ctx.createOscillator()
+          const g = ctx.createGain()
+          osc.type = i % 2 === 0 ? "triangle" : "sine"
+          osc.frequency.setValueAtTime(freq, t0)
+          g.gain.setValueAtTime(0.0001, t0)
+          g.gain.linearRampToValueAtTime(0.085 / (i * 0.25 + 1), t0 + 0.012)
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9)
+          osc.connect(g)
+          g.connect(ctx.destination)
+          osc.start(t0)
+          osc.stop(t0 + 0.95)
+        })
+      } else {
+        // Yūrei: Tense ominous confirm — deep bass impact + sharp cursed blade scrape + low tritone resonance
+        const slam = ctx.createOscillator()
+        const slamG = ctx.createGain()
+        slam.type = "sine"
+        slam.frequency.setValueAtTime(118, now)
+        slam.frequency.exponentialRampToValueAtTime(28, now + 0.42)
+        slamG.gain.setValueAtTime(0.32, now)
+        slamG.gain.exponentialRampToValueAtTime(0.0001, now + 0.48)
+        slam.connect(slamG)
+        slamG.connect(ctx.destination)
+        slam.start(now)
+        slam.stop(now + 0.5)
+
+        ;[146.83, 207.65].forEach((freq, i) => {
+          const osc = ctx.createOscillator()
+          const filt = ctx.createBiquadFilter()
+          const g = ctx.createGain()
+          osc.type = "sawtooth"
+          osc.frequency.setValueAtTime(freq * 1.05, now)
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.88, now + 0.65)
+          filt.type = "bandpass"
+          filt.frequency.setValueAtTime(i === 0 ? 520 : 1280, now)
+          filt.frequency.exponentialRampToValueAtTime(240, now + 0.65)
+          filt.Q.value = 3.0
+          g.gain.setValueAtTime(0.0001, now)
+          g.gain.linearRampToValueAtTime(i === 0 ? 0.08 : 0.055, now + 0.018)
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.72)
+          osc.connect(filt)
+          filt.connect(g)
+          g.connect(ctx.destination)
+          osc.start(now)
+          osc.stop(now + 0.76)
+        })
+      }
       return
     }
 
