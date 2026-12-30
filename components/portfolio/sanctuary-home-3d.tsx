@@ -235,6 +235,7 @@ export function SanctuaryHome3D({
 
   const [codexOpen, setCodexOpen] = useState(false)
   const [questOpen, setQuestOpen] = useState(true)
+  const [restartConfirmOpen, setRestartConfirmOpen] = useState(false)
   const [introBannerVisible, setIntroBannerVisible] = useState(true)
   const [showIdleHint, setShowIdleHint] = useState(true)
   const [controlsHovered, setControlsHovered] = useState(false)
@@ -276,6 +277,7 @@ export function SanctuaryHome3D({
   const skipMatsuriCineRef = useRef<() => void>(() => {})
   const triggerOniAwakenRef = useRef<() => void>(() => {})
   const calmOniRef = useRef<(reason?: string) => void>(() => {})
+  const resetRitualRef = useRef<(fullReset?: boolean) => void>(() => {})
   const onWarpRef = useRef(onWarp)
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
@@ -4892,6 +4894,109 @@ export function SanctuaryHome3D({
       setTimeout(() => setOrbHint(null), 3200)
     }
 
+    // Restart Ritual (New Game+ keeps collected 桜守 badge, or Full Reset clears localStorage too)
+    resetRitualRef.current = (fullReset = false) => {
+      stopIntroRef.current()
+      if (drainWarpTimer) {
+        clearTimeout(drainWarpTimer)
+        drainWarpTimer = null
+      }
+      if (revealTimerRef.current) {
+        clearTimeout(revealTimerRef.current)
+        revealTimerRef.current = null
+      }
+      if (oniJumpscareTimerRef.current) {
+        clearTimeout(oniJumpscareTimerRef.current)
+        oniJumpscareTimerRef.current = null
+      }
+      if (oniPhase2TimerRef.current) {
+        clearTimeout(oniPhase2TimerRef.current)
+        oniPhase2TimerRef.current = null
+      }
+      if (oniPhase3TimerRef.current) {
+        clearTimeout(oniPhase3TimerRef.current)
+        oniPhase3TimerRef.current = null
+      }
+      if (oniWarnTimerRef.current) {
+        clearTimeout(oniWarnTimerRef.current)
+        oniWarnTimerRef.current = null
+      }
+
+      // Reset bell & intro screen seal
+      bellRingsRef.current = 0
+      setBellRings(0)
+      screenRevealedRef.current = false
+      setScreenRevealed(false)
+      screenUnlockedOnceRef.current = false
+      setScreenUnlockedOnce(false)
+      setShortcutsOpen(false)
+      setIntroPlayedOnce(false)
+
+      // Dock Spirit Orb & extinguish all 6 outer lanterns
+      orbAwakenedRef.current = false
+      setOrbAwakened(false)
+      targetOrbPos.set(orbDockX, orbDockedY, orbDockZ)
+      awakenedTotal = 0
+      setLitLanternCount(0)
+      for (let i = 0; i < reactiveLanterns.length; i++) {
+        reactiveLanterns[i].lit = false
+        reactiveLanterns[i].litAmount = 0
+      }
+
+      // Refill Chōzubachi basin quest
+      scoopsLeft = 3
+      setWaterLeft(3)
+      drainingFinal = false
+      setBasinDraining(false)
+      waterTargetY = waterFullY
+      scoopAnim = -1
+
+      // Clear active Matsuri / Oni world states
+      matsuriActiveRef.current = false
+      setMatsuriActive(false)
+      matsuriCineAge = -1
+      matsuriCineActiveRef.current = false
+      setMatsuriCineActive(false)
+      setMatsuriCineCaption(null)
+      setMatsuriFlash(false)
+      oniActiveRef.current = false
+      setOniActive(false)
+      setOniScarePhase("idle")
+      setOniWarnFlash(false)
+      setOmamoriModalOpen(false)
+      setOmamoriJustUnlocked(false)
+      setRestartConfirmOpen(false)
+
+      // Optional full reset removes persisted Secret Omamori badge
+      if (fullReset) {
+        setOmamoriUnlocked(false)
+        setOmamoriUnlockedAt(null)
+        try {
+          window.localStorage.removeItem(OMAMORI_STORAGE_KEY)
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      // Reset saved walk position & return to clean Kuil framing
+      walkStateRef.current = { x: 0.25, z: 7.95, yaw: -1.82, pitch: -0.14, hasMoved: false }
+      walkPos.set(0.25, -0.45, 7.95)
+      walkYaw = -1.82
+      walkYawTarget = -1.82
+      walkPitch = -0.14
+      walkPitchTarget = -0.14
+      walkAutoWalking = false
+      applyCameraMode("sanctuary", true)
+
+      playZenSound("chime", isDark)
+      setOrbHint(
+        fullReset
+          ? "Sanctuary fully reset — begin anew!"
+          : "Ritual restarted! Your collected badges remain safe."
+      )
+      setTimeout(() => setOrbHint(null), 2800)
+    }
+
     const onPointerDown = (e: PointerEvent) => {
       if (matsuriCineActiveRef.current) return
       updateNdc(e)
@@ -6445,25 +6550,113 @@ export function SanctuaryHome3D({
                   })}
                 </ul>
 
-                {/* Compact dual-realm & shortcut footer */}
+                {/* Completion Seal Banner once all 5/5 quests are complete */}
+                {completedCount === quests.length && (
+                  <div
+                    className="mx-2 mt-2 px-2.5 py-2 rounded-xl border text-center"
+                    style={{
+                      borderColor: isDark ? "rgba(239,68,68,0.5)" : "rgba(217,119,6,0.45)",
+                      background: isDark
+                        ? "linear-gradient(135deg, rgba(127,29,29,0.42), rgba(24,10,16,0.72))"
+                        : "linear-gradient(135deg, rgba(254,243,199,0.9), rgba(252,231,243,0.85))",
+                    }}
+                  >
+                    <div
+                      className="text-[10.5px] font-mono font-bold tracking-wide"
+                      style={{ color: isDark ? "#fecaca" : "#92400e" }}
+                    >
+                      {isDark ? "鬼 Yūrei Survivor · 5/5" : "🌸 Hanami Master · 5/5"}
+                    </div>
+                    <p
+                      className="text-[9px] mt-0.5 opacity-80"
+                      style={{ color: isDark ? "#fca5a5" : "#7c2d12" }}
+                    >
+                      All sanctuary rituals discovered!
+                    </p>
+                  </div>
+                )}
+
+                {/* Compact dual-realm, shortcut & Restart Ritual footer */}
                 <div
-                  className="px-3 py-2 border-t text-[9px] font-mono leading-relaxed space-y-0.5 opacity-75"
+                  className="px-3 py-2 border-t text-[9px] font-mono leading-relaxed space-y-1.5"
                   style={{
                     borderColor: isDark ? "rgba(239,68,68,0.18)" : "rgba(178,58,46,0.14)",
                     color: "var(--text-muted)",
                   }}
                 >
-                  <div>
+                  <div className="opacity-80">
                     <span style={{ color: accentText }}>V</span> cam ·{" "}
                     <span style={{ color: accentText }}>H</span> HUD ·{" "}
                     <span style={{ color: accentText }}>F</span> full ·{" "}
                     <span style={{ color: accentText }}>Q</span> hide
                   </div>
-                  <div>
+                  <div className="opacity-75">
                     {isDark
                       ? "☀ Switch to Hanami in Garden for a different world!"
                       : "🌙 Switch to Yūrei in Garden for a dark secret!"}
                   </div>
+
+                  {!restartConfirmOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRestartConfirmOpen(true)
+                        playZenSound("wood", isDark)
+                      }}
+                      className="w-full mt-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[9.5px] font-mono font-bold cursor-pointer transition-all hover:scale-[1.02]"
+                      style={{
+                        borderColor: completedCount === quests.length ? accent : borderCol,
+                        background: completedCount === quests.length ? accentSoft : "transparent",
+                        color: accentText,
+                      }}
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      <span>Restart Ritual</span>
+                    </button>
+                  ) : (
+                    <div
+                      className="mt-1 p-2 rounded-lg border space-y-1.5"
+                      style={{
+                        borderColor: borderCol,
+                        background: isDark ? "rgba(24,10,16,0.85)" : "rgba(255,250,240,0.92)",
+                      }}
+                    >
+                      <div className="text-[9px] font-bold" style={{ color: accentText }}>
+                        Replay from the beginning?
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          onClick={() => resetRitualRef.current(false)}
+                          className="w-full px-2 py-1 rounded-md text-[9px] font-bold cursor-pointer transition-transform hover:scale-[1.02]"
+                          style={{
+                            background: accent,
+                            color: "#ffffff",
+                          }}
+                        >
+                          Replay (Keep 桜守 Badge)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => resetRitualRef.current(true)}
+                          className="w-full px-2 py-1 rounded-md border text-[9px] font-bold cursor-pointer transition-colors hover:bg-red-500/10"
+                          style={{
+                            borderColor: borderCol,
+                            color: accentText,
+                          }}
+                        >
+                          Full Reset (Clear Saved)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRestartConfirmOpen(false)}
+                          className="text-[8.5px] opacity-65 hover:opacity-100 cursor-pointer pt-0.5"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -7373,10 +7566,10 @@ export function SanctuaryHome3D({
                   : !screenUnlockedOnce
                     ? `Ring Suzu bell (${bellRings % 5}/5) · Drag: orbit · H: HUD · F: Fullscreen`
                     : !orbAwakened
-                      ? "Click Spirit Orb to awaken · Hover edges or press H for HUD"
+                      ? "Click Spirit Orb to awaken · Press H to toggle HUD"
                       : cameraMode === "orb"
                         ? "Follow Orb · WASD moves light · H: HUD · V: Walk"
-                        : "Click floor/lanterns: move orb · Hover edges or press H for menus")}
+                        : "Click floor/lanterns: move orb · Press H for menus")}
             </span>
           </div>
         </div>

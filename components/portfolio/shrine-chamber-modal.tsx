@@ -134,10 +134,6 @@ export function ShrineChamberModal({
   const [gateProgress, setGateProgress] = useState(0)
   const [chamberReady, setChamberReady] = useState(false)
   const [hudPinned, setHudPinned] = useState(false)
-  const [edgeTop, setEdgeTop] = useState(false)
-  const [edgeBottom, setEdgeBottom] = useState(false)
-  const [headerHovered, setHeaderHovered] = useState(false)
-  const [dockHovered, setDockHovered] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const isClosingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -300,34 +296,12 @@ export function ShrineChamberModal({
     onSelectShrine(id)
   }
 
-  // Track browser fullscreen state & edge hover for immersive Home 3D auto-hide chrome
+  // Track browser fullscreen state (HUD header/dock in Home 3D are controlled exclusively by H / HUD button)
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
     document.addEventListener("fullscreenchange", onFsChange)
     return () => document.removeEventListener("fullscreenchange", onFsChange)
   }, [])
-
-  useEffect(() => {
-    if (!activeShrine || activeShrine !== "hero") {
-      setEdgeTop(false)
-      setEdgeBottom(false)
-      return
-    }
-    const onPointerMove = (e: MouseEvent) => {
-      setEdgeTop(e.clientY <= 68)
-      setEdgeBottom(e.clientY >= window.innerHeight - 86)
-    }
-    const onMouseLeaveWindow = () => {
-      setEdgeTop(false)
-      setEdgeBottom(false)
-    }
-    window.addEventListener("mousemove", onPointerMove)
-    document.addEventListener("mouseleave", onMouseLeaveWindow)
-    return () => {
-      window.removeEventListener("mousemove", onPointerMove)
-      document.removeEventListener("mouseleave", onMouseLeaveWindow)
-    }
-  }, [activeShrine])
 
   const handleToggleFullscreen = () => {
     try {
@@ -374,8 +348,8 @@ export function ShrineChamberModal({
   const accentSoft = isDark ? "rgba(220, 38, 38, 0.16)" : "rgba(178, 58, 46, 0.1)"
   const borderCol = isDark ? "rgba(220, 38, 38, 0.25)" : "rgba(178, 58, 46, 0.22)"
 
-  const showHeader = !isImmersiveHome || hudPinned || edgeTop || headerHovered
-  const showDock = !isImmersiveHome || hudPinned || edgeBottom || dockHovered
+  const showHeader = !isImmersiveHome || hudPinned
+  const showDock = !isImmersiveHome || hudPinned
 
   const renderChamber = () => {
     if (!mountChamber) return null
@@ -694,10 +668,8 @@ export function ShrineChamberModal({
         </div>
       )}
 
-      {/* ── TOP COMPACT CHAMBER HUD (floats & auto-hides to top edge in immersive Home 3D) ── */}
+      {/* ── TOP COMPACT CHAMBER HUD (toggled exclusively by H / HUD button in Home 3D) ── */}
       <header
-        onMouseEnter={() => setHeaderHovered(true)}
-        onMouseLeave={() => setHeaderHovered(false)}
         className={`px-4 sm:px-8 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md transition-all duration-300 ${
           isImmersiveHome ? "absolute top-0 inset-x-0 z-30" : "relative z-20"
         }`}
@@ -812,8 +784,6 @@ export function ShrineChamberModal({
         }}
       >
         <div
-          onMouseEnter={() => setDockHovered(true)}
-          onMouseLeave={() => setDockHovered(false)}
           className={`${showDock ? "pointer-events-auto" : "pointer-events-none"} flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl border backdrop-blur-xl shadow-2xl overflow-x-auto max-w-full`}
           style={{
             borderColor: borderCol,
