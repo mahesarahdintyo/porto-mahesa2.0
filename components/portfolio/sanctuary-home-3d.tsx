@@ -224,6 +224,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [screenUnlockedOnce, setScreenUnlockedOnce] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [matsuriActive, setMatsuriActive] = useState(false)
+  const [matsuriCineActive, setMatsuriCineActive] = useState(false)
+  const [matsuriCineCaption, setMatsuriCineCaption] = useState<string | null>(null)
+  const [matsuriFlash, setMatsuriFlash] = useState(false)
   const [omamoriUnlocked, setOmamoriUnlocked] = useState(false)
   const [omamoriUnlockedAt, setOmamoriUnlockedAt] = useState<string | null>(null)
   const [omamoriModalOpen, setOmamoriModalOpen] = useState(false)
@@ -240,17 +243,21 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const stopIntroRef = useRef<() => void>(() => {})
   const scoopWaterRef = useRef<(() => void)>(() => {})
   const triggerMatsuriRef = useRef<(openCard?: boolean) => void>(() => {})
+  const startMatsuriCineRef = useRef<() => void>(() => {})
+  const skipMatsuriCineRef = useRef<() => void>(() => {})
   const onWarpRef = useRef(onWarp)
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const orbAwakenedRef = useRef(false)
   const screenRevealedRef = useRef(false)
   const screenUnlockedOnceRef = useRef(false)
   const matsuriActiveRef = useRef(false)
+  const matsuriCineActiveRef = useRef(false)
   const bellRingsRef = useRef(0)
   const cutsceneActiveRef = useRef(false)
   const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
   const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const omamoriTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const matsuriFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Persist last stepped position & look direction across camera switches and theme/graphics rebuilds
   const walkStateRef = useRef({
     x: 0.25,
@@ -344,6 +351,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       clearTimeout(omamoriTimerRef.current)
       omamoriTimerRef.current = null
     }
+    if (matsuriFlashTimerRef.current) {
+      clearTimeout(matsuriFlashTimerRef.current)
+      matsuriFlashTimerRef.current = null
+    }
     setBellRings(0)
     bellRingsRef.current = 0
     setScreenRevealed(false)
@@ -353,6 +364,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setShortcutsOpen(false)
     setMatsuriActive(false)
     matsuriActiveRef.current = false
+    setMatsuriCineActive(false)
+    matsuriCineActiveRef.current = false
+    setMatsuriCineCaption(null)
+    setMatsuriFlash(false)
     setOmamoriModalOpen(false)
     setOmamoriJustUnlocked(false)
     setLitLanternCount(0)
@@ -1277,6 +1292,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     scene.add(matsuriLanternsGroup)
     const skyLanterns: SkyLanternItem[] = []
     let matsuriBlend = matsuriActiveRef.current && !isDark ? 1 : 0
+    let matsuriCineAge = -1
+    let matsuriCineChime2 = false
+    let matsuriCineChime3 = false
+    let matsuriCineCaptionLast = ""
+    const MATSURI_CINE_DURATION = 6.9
     let skyLanternBodyMat: THREE.MeshBasicMaterial | null = null
     let skyLanternRimMat: THREE.MeshBasicMaterial | null = null
     let skyLanternFlameMat: THREE.MeshBasicMaterial | null = null
@@ -4370,7 +4390,71 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
     }
 
+    const finishMatsuriCine = () => {
+      matsuriCineAge = -1
+      matsuriCineActiveRef.current = false
+      matsuriCineCaptionLast = ""
+      setMatsuriCineActive(false)
+      setMatsuriCineCaption(null)
+      setMatsuriFlash(false)
+      if (matsuriFlashTimerRef.current) {
+        clearTimeout(matsuriFlashTimerRef.current)
+        matsuriFlashTimerRef.current = null
+      }
+      // Ease smoothly back to framing that shows the Torii gate + rising lanterns
+      camTargetGoal.copy(defaultTarget)
+      sphericalTarget.theta = 0
+      sphericalTarget.phi = 1.28
+      sphericalTarget.radius = 9.6
+      setCameraModeRef.current("sanctuary")
+      // Reveal Collected Charm (Secret Omamori) right AFTER the cinematic concludes!
+      setOmamoriModalOpen(true)
+      playZenSound("paper", false)
+    }
+
+    const startMatsuriCine = () => {
+      if (isDark) return
+      stopIntroRef.current()
+      setOmamoriModalOpen(false)
+      setCodexOpen(false)
+      setShortcutsOpen(false)
+      setOrbHint(null)
+      mode = "none"
+      keys.clear()
+      walkAutoWalking = false
+      // Activate Matsuri state, persist Secret Omamori, and trigger opening chime WITHOUT opening modal yet
+      triggerMatsuriRef.current(false)
+      matsuriCineAge = 0
+      matsuriCineChime2 = false
+      matsuriCineChime3 = false
+      matsuriCineCaptionLast = "Twenty chimes echo through the sacred arch…"
+      matsuriCineActiveRef.current = true
+      setMatsuriCineActive(true)
+      setMatsuriCineCaption(matsuriCineCaptionLast)
+      setMatsuriFlash(true)
+      if (matsuriFlashTimerRef.current) clearTimeout(matsuriFlashTimerRef.current)
+      matsuriFlashTimerRef.current = setTimeout(() => {
+        setMatsuriFlash(false)
+        matsuriFlashTimerRef.current = null
+      }, 900)
+      // Kick off bell resonance & golden bloom right away
+      orbLight.intensity = 18
+      bellVel = 0.36
+      bellPulseAge = 0
+      bellPulseRing.visible = true
+      bellPulseRing.scale.setScalar(1)
+      bellRingMat.opacity = 1
+      // Make sure we exit Walk mode for the aerial choreography (walkStateRef preserves player's footprint)
+      cameraModeRef.current = "sanctuary"
+      setCameraMode("sanctuary")
+    }
+    startMatsuriCineRef.current = startMatsuriCine
+    skipMatsuriCineRef.current = () => {
+      if (matsuriCineAge >= 0) finishMatsuriCine()
+    }
+
     const onPointerDown = (e: PointerEvent) => {
+      if (matsuriCineActiveRef.current) return
       updateNdc(e)
       downX = e.clientX
       downY = e.clientY
@@ -4405,13 +4489,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             revealTimerRef.current = null
           }
 
-          // Tahap 2: 20× Hanami bell blessing triggers Sakura Matsuri + Golden Sakura Orb + Secret Omamori!
+          // Tahap 2: 20× Hanami bell blessing launches the 3-act Sakura Matsuri cinematic, THEN reveals the Collected Charm!
           if (!isDark && nextTotal === MATSURI_BELL_TARGET) {
-            orbLight.intensity = 18
-            bellRingMat.opacity = 1
-            triggerMatsuriRef.current(true)
-            setOrbHint("🌸 20× Blessing! Sakura Matsuri & Secret Omamori unlocked!")
-            setTimeout(() => setOrbHint(null), 3600)
+            startMatsuriCineRef.current()
           } else {
             playZenSound(isDark ? "gong" : "chime", isDark)
             if (nextShow && isFirstUnlock) {
@@ -4585,6 +4665,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
 
     const onPointerUp = (e: PointerEvent) => {
+      if (matsuriCineActiveRef.current) {
+        mode = "none"
+        return
+      }
       // Short click on courtyard floor = RPG Click-to-Move for the Guide Orb
       if (mode === "orbit" && !dragMoved && !cutsceneActiveRef.current) {
         updateNdc(e)
@@ -4613,6 +4697,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
 
     const onWheel = (e: WheelEvent) => {
+      if (matsuriCineActiveRef.current) return
       if (cameraModeRef.current === "walk") return
       e.preventDefault()
       sphericalTarget.radius = THREE.MathUtils.clamp(
@@ -4625,6 +4710,12 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       const k = e.key.toLowerCase()
+      if (matsuriCineActiveRef.current) {
+        if (k === "escape" && !e.repeat) {
+          skipMatsuriCineRef.current()
+        }
+        return
+      }
       if (k === "v" && !e.repeat) {
         const order: Array<"sanctuary" | "orb" | "walk"> = ["sanctuary", "orb", "walk"]
         const nextIdx = (order.indexOf(cameraModeRef.current) + 1) % order.length
@@ -4823,7 +4914,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
       // Smooth orb light settle after bell ring (+ Golden Sakura Orb transformation in Hanami Matsuri)
       const targetMatsuri = !isDark && matsuriActiveRef.current ? 1 : 0
-      matsuriBlend += (targetMatsuri - matsuriBlend) * 0.045
+      const matsuriLerp = matsuriCineActiveRef.current ? 0.08 : 0.045
+      matsuriBlend += (targetMatsuri - matsuriBlend) * matsuriLerp
       if (Math.abs(targetMatsuri - matsuriBlend) < 0.004) matsuriBlend = targetMatsuri
 
       if (!isDark) {
@@ -5070,8 +5162,82 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         if (rp >= 1) waterRipple.visible = false
       }
 
-      // Dynamic Camera Target: Cutscene -> Drain Warp -> First-Person Walk -> Follow Orb -> Soft Look-Ahead
-      if (cameraModeRef.current === "walk" && !cutsceneActiveRef.current && !drainingFinal) {
+      // Dynamic Camera Target: Matsuri Cinematic -> Drain Warp -> First-Person Walk -> Follow Orb -> Sanctuary
+      if (!isDark && matsuriCineAge >= 0) {
+        matsuriCineAge += dt
+
+        if (matsuriCineAge < 1.95) {
+          // Act 1: Dramatic pull toward the ringing Suzu bell & vermilion Torii arch
+          const p = matsuriCineAge / 1.95
+          const ease = p * p * (3 - 2 * p)
+          camTargetGoal.set(
+            0.75 + 0.95 * ease,
+            2.32 + 0.24 * ease,
+            -0.85 - 0.45 * ease
+          )
+          sphericalTarget.theta = 0.14 + 0.24 * ease
+          sphericalTarget.phi = 1.38 + 0.06 * ease
+          sphericalTarget.radius = 7.4 - 2.1 * ease
+        } else if (matsuriCineAge < 3.95) {
+          // Act 2: Sweeping orbit to the transforming Golden Sakura Spirit Orb
+          if (!matsuriCineChime2) {
+            matsuriCineChime2 = true
+            playZenSound("chime", false)
+            orbLight.intensity = 17
+          }
+          const c2 = "The Spirit Orb awakens in golden bloom…"
+          if (matsuriCineCaptionLast !== c2) {
+            matsuriCineCaptionLast = c2
+            setMatsuriCineCaption(c2)
+          }
+          const p = (matsuriCineAge - 1.95) / 2.0
+          const ease = p * p * (3 - 2 * p)
+          camTargetGoal.set(
+            orbGroup.position.x,
+            orbGroup.position.y + 0.14,
+            orbGroup.position.z
+          )
+          sphericalTarget.theta = 0.38 - 0.96 * ease
+          sphericalTarget.phi = 1.44 - 0.14 * ease
+          sphericalTarget.radius = 5.3 - 1.75 * ease
+        } else if (matsuriCineAge < MATSURI_CINE_DURATION) {
+          // Act 3: Rising panoramic reveal of the Sakura Matsuri Sky Lantern festival
+          if (!matsuriCineChime3) {
+            matsuriCineChime3 = true
+            playZenSound("matsuri", false)
+          }
+          const c3 = "Lanterns rise above Hanakage — your blessing is complete."
+          if (matsuriCineCaptionLast !== c3) {
+            matsuriCineCaptionLast = c3
+            setMatsuriCineCaption(c3)
+          }
+          const p = (matsuriCineAge - 3.95) / (MATSURI_CINE_DURATION - 3.95)
+          const ease = 1 - Math.pow(1 - p, 2.4)
+          camTargetGoal.set(
+            orbGroup.position.x * (1 - ease),
+            (orbGroup.position.y + 0.14) * (1 - ease) + 3.15 * ease,
+            orbGroup.position.z * (1 - ease) - 0.8 * ease
+          )
+          sphericalTarget.theta = -0.58 + 1.0 * ease
+          sphericalTarget.phi = 1.3 - 0.14 * ease
+          sphericalTarget.radius = 3.55 + 8.6 * ease
+        } else {
+          finishMatsuriCine()
+        }
+
+        // Extra-silky camera interpolation for cinematic sweeps
+        camTarget.lerp(camTargetGoal, 0.085)
+        spherical.theta += (sphericalTarget.theta - spherical.theta) * 0.085
+        spherical.phi += (sphericalTarget.phi - spherical.phi) * 0.085
+        spherical.radius += (sphericalTarget.radius - spherical.radius) * 0.085
+
+        camera.position.set(
+          camTarget.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta),
+          camTarget.y + spherical.radius * Math.cos(spherical.phi),
+          camTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta)
+        )
+        camera.lookAt(camTarget)
+      } else if (cameraModeRef.current === "walk" && !cutsceneActiveRef.current && !drainingFinal) {
         walkYaw += (walkYawTarget - walkYaw) * 0.14
         walkPitch += (walkPitchTarget - walkPitch) * 0.14
         const headBob = isWalkingNow ? Math.sin(walkBobPhase) * 0.048 : Math.sin(elapsed * 1.4) * 0.012
@@ -5207,6 +5373,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         clearTimeout(omamoriTimerRef.current)
         omamoriTimerRef.current = null
       }
+      if (matsuriFlashTimerRef.current) {
+        clearTimeout(matsuriFlashTimerRef.current)
+        matsuriFlashTimerRef.current = null
+      }
+      matsuriCineActiveRef.current = false
       renderer.domElement.removeEventListener("pointerdown", onPointerDown)
       window.removeEventListener("pointermove", onPointerMove)
       window.removeEventListener("pointerup", onPointerUp)
@@ -5877,8 +6048,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
                 <button
                   type="button"
                   onClick={() => {
-                    activateMatsuri(false)
                     setOmamoriModalOpen(false)
+                    startMatsuriCineRef.current()
                   }}
                   className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider cursor-pointer transition-transform hover:scale-[1.02]"
                   style={{
@@ -5888,7 +6059,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
                   }}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Release Sky Lanterns</span>
+                  <span>Play Matsuri Cinematic</span>
                 </button>
               ) : (
                 <button
@@ -5912,6 +6083,20 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
                 <button
                   type="button"
                   onClick={() => {
+                    setOmamoriModalOpen(false)
+                    startMatsuriCineRef.current()
+                  }}
+                  className="text-[10px] font-mono font-bold underline underline-offset-4 opacity-80 hover:opacity-100 cursor-pointer"
+                  style={{ color: "#92400e" }}
+                >
+                  Replay Matsuri Cinematic
+                </button>
+              )}
+
+              {matsuriActive && (
+                <button
+                  type="button"
+                  onClick={() => {
                     matsuriActiveRef.current = false
                     setMatsuriActive(false)
                     setOmamoriModalOpen(false)
@@ -5928,8 +6113,80 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         </div>
       )}
 
+      {/* ── Hanami Sakura Matsuri 3-Act Cinematic Letterbox & Caption Overlay ── */}
+      {!isDark && (matsuriCineActive || matsuriFlash) && (
+        <>
+          {/* Warm golden opening bloom flash */}
+          <div
+            className="absolute inset-0 z-30 pointer-events-none transition-opacity duration-700"
+            style={{
+              background:
+                "radial-gradient(circle at 58% 36%, rgba(255,248,214,0.88) 0%, rgba(253,186,116,0.45) 45%, rgba(251,207,232,0) 80%)",
+              opacity: matsuriFlash ? 1 : 0,
+            }}
+          />
+
+          {/* Top cinematic letterbox bar */}
+          <div
+            className="absolute inset-x-0 top-0 z-30 flex items-center justify-center pointer-events-none transition-transform duration-500"
+            style={{
+              height: "52px",
+              background: "linear-gradient(180deg, rgba(38,20,14,0.92) 0%, rgba(38,20,14,0.72) 100%)",
+              borderBottom: "1px solid rgba(252,211,77,0.28)",
+              transform: matsuriCineActive ? "translateY(0)" : "translateY(-100%)",
+            }}
+          >
+            <div className="inline-flex items-center gap-2 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.28em]" style={{ color: "#fde68a" }}>
+              <Sparkles className="w-3 h-3" />
+              <span>桜祭 · Sakura Matsuri Blessing</span>
+              <Sparkles className="w-3 h-3" />
+            </div>
+          </div>
+
+          {/* Bottom cinematic letterbox bar with poetic caption + skip button */}
+          <div
+            className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-center px-4 transition-transform duration-500"
+            style={{
+              height: "62px",
+              background: "linear-gradient(0deg, rgba(38,20,14,0.94) 0%, rgba(38,20,14,0.76) 100%)",
+              borderTop: "1px solid rgba(252,211,77,0.28)",
+              transform: matsuriCineActive ? "translateY(0)" : "translateY(100%)",
+            }}
+          >
+            {matsuriCineCaption && (
+              <p
+                key={matsuriCineCaption}
+                className="text-center text-xs sm:text-sm font-serif italic tracking-wide pr-20 sm:pr-0"
+                style={{
+                  color: "#fef3c7",
+                  animation: "hanakage-chamber-enter 0.45s ease-out both",
+                }}
+              >
+                “{matsuriCineCaption}”
+              </p>
+            )}
+
+            {matsuriCineActive && (
+              <button
+                type="button"
+                onClick={() => skipMatsuriCineRef.current()}
+                className="absolute right-4 inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[10px] font-mono uppercase tracking-wider cursor-pointer transition-colors hover:bg-amber-200/20"
+                style={{
+                  borderColor: "rgba(252,211,77,0.45)",
+                  color: "#fde68a",
+                  background: "rgba(255,255,255,0.06)",
+                }}
+              >
+                <span>Skip</span>
+                <span aria-hidden="true">›</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
       {/* ── Idle Cutscene CTA (shows ONLY once the video screen has been revealed by the bell!) ── */}
-      {screenRevealed && canShowIntroControls && !isIntroPlaying && (
+      {screenRevealed && canShowIntroControls && !isIntroPlaying && !matsuriCineActive && (
         <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20">
           <button
             type="button"
@@ -5969,7 +6226,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       )}
 
       {/* ── Bottom Control Hint Bar ── */}
-      {config.useWebGL && !webglError && (
+      {config.useWebGL && !webglError && !matsuriCineActive && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[92%]">
           <div
             className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-[10px] font-mono backdrop-blur-md truncate"
