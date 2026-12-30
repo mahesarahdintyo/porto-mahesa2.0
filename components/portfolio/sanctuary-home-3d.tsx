@@ -216,6 +216,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [customVideoUrl, setCustomVideoUrl] = useState<string | null>(null)
   const [webglError, setWebglError] = useState(false)
   const [bellRings, setBellRings] = useState(0)
+  const [screenRevealed, setScreenRevealed] = useState(false)
+  const [screenUnlockedOnce, setScreenUnlockedOnce] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [litLanternCount, setLitLanternCount] = useState(0)
   const [orbAwakened, setOrbAwakened] = useState(false)
   const [cameraMode, setCameraMode] = useState<"sanctuary" | "orb" | "walk">("sanctuary")
@@ -223,13 +226,18 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [waterLeft, setWaterLeft] = useState(3)
   const [basinDraining, setBasinDraining] = useState(false)
   const [orbHint, setOrbHint] = useState<string | null>(null)
-  const playIntroRef = useRef<(() => void)>(() => {})
+  const playIntroRef = useRef<() => void>(() => {})
+  const startIntroRef = useRef<() => void>(() => {})
+  const stopIntroRef = useRef<() => void>(() => {})
   const scoopWaterRef = useRef<(() => void)>(() => {})
   const onWarpRef = useRef(onWarp)
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const orbAwakenedRef = useRef(false)
+  const screenRevealedRef = useRef(false)
+  const bellRingsRef = useRef(0)
   const cutsceneActiveRef = useRef(false)
   const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
+  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Persist last stepped position & look direction across camera switches and theme/graphics rebuilds
   const walkStateRef = useRef({
     x: 0.25,
@@ -262,6 +270,16 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setIntroPlayedOnce(false)
     setVideoTime(0)
     setVideoMuted(true)
+    if (revealTimerRef.current) {
+      clearTimeout(revealTimerRef.current)
+      revealTimerRef.current = null
+    }
+    setBellRings(0)
+    bellRingsRef.current = 0
+    setScreenRevealed(false)
+    screenRevealedRef.current = false
+    setScreenUnlockedOnce(false)
+    setShortcutsOpen(false)
     setLitLanternCount(0)
     setOrbAwakened(false)
     orbAwakenedRef.current = false
@@ -324,21 +342,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     videoFrameDirtyRef.current = true
   }
 
-  const handlePlayIntro = () => {
+  const startIntroPlayback = () => {
     const vid = videoRef.current
     if (!vid) return
-    if (isIntroPlaying) {
-      // Stop intro, pull camera back & return instantly to the crisp static poster
-      vid.pause()
-      vid.loop = false
-      vid.muted = true
-      if (!activePosterSrc) seekToPoster(vid)
-      setVideoMuted(true)
-      setIsIntroPlaying(false)
-      setVideoTime(0)
-      focusScreenRef.current?.(false)
-      return
-    }
     vid.loop = false
     vid.muted = false
     vid.currentTime = 0
@@ -356,7 +362,35 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       vid.play().catch(() => {})
     })
   }
+
+  const stopIntroPlayback = () => {
+    const vid = videoRef.current
+    if (vid) {
+      vid.pause()
+      vid.loop = false
+      vid.muted = true
+      if (!activePosterSrc) seekToPoster(vid)
+    }
+    setVideoMuted(true)
+    setIsIntroPlaying(false)
+    setVideoTime(0)
+    focusScreenRef.current?.(false)
+  }
+
+  const handlePlayIntro = () => {
+    if (isIntroPlaying) {
+      stopIntroPlayback()
+      return
+    }
+    if (!screenRevealedRef.current) {
+      screenRevealedRef.current = true
+      setScreenRevealed(true)
+    }
+    startIntroPlayback()
+  }
   playIntroRef.current = handlePlayIntro
+  startIntroRef.current = startIntroPlayback
+  stopIntroRef.current = stopIntroPlayback
 
   const activeSubtitle =
     isIntroPlaying && !customVideoUrl
@@ -851,10 +885,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     plaqueFace.position.set(0, 4.04, 0.312)
     toriiGroup.add(plaqueFace)
 
-    // ── Cinematic Video Screen Altar inside the Torii Arch ──
+    // ── Cinematic Video Screen Altar inside the Torii Arch (hidden until Suzu bell is rung 5×!) ──
     const screenFrame = new THREE.Group()
-    screenFrame.position.set(0, 2.05, -2.1)
+    screenFrame.position.set(0, 3.25, -2.1)
+    screenFrame.scale.set(0.92, 0.04, 1)
+    screenFrame.visible = false
     scene.add(screenFrame)
+    let screenRevealAnim = screenRevealedRef.current ? 1 : 0
 
     const frameBorder = new THREE.Mesh(new THREE.BoxGeometry(3.76, 2.24, 0.12), trimMat)
     frameBorder.castShadow = config.shadows
@@ -939,6 +976,26 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     bellMesh.position.y = -0.68
     bellMesh.castShadow = config.shadows
     bellPivot.add(bellMesh)
+
+    // Subtle expanding resonance ring around the Suzu bell on each click
+    const bellRingMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: isDark ? 0xf87171 : 0xfcd34d,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      })
+    )
+    const bellPulseRing = new THREE.Mesh(
+      trackGeo(new THREE.RingGeometry(0.26, 0.34, 28)),
+      bellRingMat
+    )
+    bellPulseRing.position.set(2.92, 2.84, -1.55)
+    bellPulseRing.visible = false
+    scene.add(bellPulseRing)
+    let bellPulseAge = 99
 
     let bellAngle = 0
     let bellVel = 0
@@ -4061,12 +4118,50 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       dragMoved = false
       raycaster.setFromCamera(pointerNdc, camera)
 
-      // Check Bell click first
+      // Check Bell click first — every 5 rings smoothly reveals & auto-plays (or hides) the video screen!
       if (raycaster.intersectObject(bellMesh, false).length > 0) {
-        bellVel = (Math.random() > 0.5 ? 1 : -1) * 0.24
-        playZenSound(isDark ? "gong" : "chime", isDark)
-        setBellRings((r) => r + 1)
+        const nextTotal = bellRingsRef.current + 1
+        bellRingsRef.current = nextTotal
+        setBellRings(nextTotal)
+
+        const cycle = nextTotal % 5
+        bellVel = (Math.random() > 0.5 ? 1 : -1) * (cycle === 0 ? 0.34 : 0.24)
+        bellPulseAge = 0
+        bellPulseRing.visible = true
+        bellPulseRing.scale.setScalar(1)
+        bellRingMat.opacity = cycle === 0 ? 0.95 : 0.65
         orbLight.intensity = isDark ? 16 : 10
+
+        if (cycle === 0) {
+          const nextShow = !screenRevealedRef.current
+          screenRevealedRef.current = nextShow
+          setScreenRevealed(nextShow)
+          setScreenUnlockedOnce(true)
+          playZenSound(isDark ? "gong" : "chime", isDark)
+          if (revealTimerRef.current) {
+            clearTimeout(revealTimerRef.current)
+            revealTimerRef.current = null
+          }
+          if (nextShow) {
+            setOrbHint("Sacred Seal unlocked! Playing Sanctuary Intro...")
+            revealTimerRef.current = setTimeout(() => {
+              startIntroRef.current()
+              revealTimerRef.current = null
+            }, 340)
+          } else {
+            stopIntroRef.current()
+            setOrbHint("Video screen sealed away · Ring bell 5× to recall")
+          }
+          setTimeout(() => setOrbHint(null), 2400)
+        } else {
+          playZenSound(isDark ? "gong" : "chime", isDark)
+          setOrbHint(
+            screenRevealedRef.current
+              ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to hide screen`
+              : `🔔 ${cycle}/5 · Ring ${5 - cycle} more to reveal intro`
+          )
+          setTimeout(() => setOrbHint(null), 1600)
+        }
         return
       }
 
@@ -4138,8 +4233,12 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         }
       }
 
-      // Check Torii Video Screen click (play/stop voice intro)
-      if (raycaster.intersectObject(screenPlane, false).length > 0) {
+      // Check Torii Video Screen click (only when screen is revealed!)
+      if (
+        screenRevealedRef.current &&
+        screenRevealAnim > 0.7 &&
+        raycaster.intersectObject(screenPlane, false).length > 0
+      ) {
         const vid = videoRef.current
         if (vid && (vid.readyState >= 1 || activePosterSrc)) {
           playIntroRef.current()
@@ -4193,6 +4292,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       const hitLantern = raycaster.intersectObjects(lanternHitMeshes, false).length > 0
       const hitBasin = raycaster.intersectObject(basinHitMesh, false).length > 0
       const hitScreen =
+        screenRevealedRef.current &&
+        screenRevealAnim > 0.7 &&
         videoRef.current !== null &&
         (videoRef.current.readyState >= 1 || Boolean(activePosterSrc)) &&
         raycaster.intersectObject(screenPlane, false).length > 0
@@ -4448,6 +4549,32 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       bellVel *= 0.96
       bellAngle += bellVel
       bellPivot.rotation.x = bellAngle
+
+      // Animate bell resonance ring pulse
+      const bellDt = Math.min(0.05, Math.max(0.008, elapsed - lastElapsed))
+      if (bellPulseAge < 0.72) {
+        bellPulseAge += bellDt
+        const bp = Math.min(1, bellPulseAge / 0.72)
+        const bEase = 1 - Math.pow(1 - bp, 3)
+        bellPulseRing.scale.setScalar(1 + bEase * 2.4)
+        bellRingMat.opacity = (1 - bp) * 0.75
+        if (bp >= 1) bellPulseRing.visible = false
+      }
+
+      // Smoothly unfurl / retract the Video Screen Altar inside the Torii arch
+      const targetScreenShow = screenRevealedRef.current ? 1 : 0
+      screenRevealAnim += (targetScreenShow - screenRevealAnim) * (targetScreenShow === 1 ? 0.11 : 0.13)
+      if (Math.abs(targetScreenShow - screenRevealAnim) < 0.004) {
+        screenRevealAnim = targetScreenShow
+      }
+      if (screenRevealAnim <= 0.005) {
+        screenFrame.visible = false
+      } else {
+        const sEase = 1 - Math.pow(1 - screenRevealAnim, 3)
+        screenFrame.visible = true
+        screenFrame.position.y = 3.25 + (2.05 - 3.25) * sEase
+        screenFrame.scale.set(0.92 + 0.08 * sEase, Math.max(0.03, sEase), 1)
+      }
 
       // Update screen texture: instant JPEG poster while idle -> live VideoTexture when playing!
       const dt = Math.min(0.05, Math.max(0.001, elapsed - lastElapsed))
@@ -4733,6 +4860,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     return () => {
       cancelAnimationFrame(rafId)
       if (drainWarpTimer) clearTimeout(drainWarpTimer)
+      if (revealTimerRef.current) {
+        clearTimeout(revealTimerRef.current)
+        revealTimerRef.current = null
+      }
       renderer.domElement.removeEventListener("pointerdown", onPointerDown)
       window.removeEventListener("pointermove", onPointerMove)
       window.removeEventListener("pointerup", onPointerUp)
@@ -4955,79 +5086,22 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             🏮 {litLanternCount}/6
           </span>
         )}
-        {bellRings > 0 && (
-          <span
-            className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-xl border text-[10px] font-mono backdrop-blur-md"
-            style={{
-              borderColor: borderCol,
-              background: isDark ? "rgba(18,10,12,0.75)" : "rgba(255,250,242,0.82)",
-              color: accentText,
-            }}
-          >
-            🔔 ×{bellRings}
-          </span>
-        )}
-
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[10px] font-mono font-bold backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
+        <span
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono backdrop-blur-md transition-all"
           style={{
-            borderColor: borderCol,
-            background: isDark ? "rgba(14,9,12,0.78)" : "rgba(255,250,242,0.85)",
+            borderColor: bellRings > 0 && bellRings % 5 === 0 ? accent : borderCol,
+            background:
+              bellRings > 0 && bellRings % 5 === 0
+                ? accentSoft
+                : isDark
+                  ? "rgba(18,10,12,0.75)"
+                  : "rgba(255,250,242,0.82)",
             color: accentText,
           }}
-          title="Load a local MP4/WebM video onto the 3D Torii screen"
+          title="Ring the Suzu bell on the Torii gate 5× to reveal or hide the video screen"
         >
-          <Film className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{customVideoUrl ? "Change Video" : "Preview Video"}</span>
-        </button>
-
-        {canShowIntroControls && (
-          <button
-            type="button"
-            onClick={handlePlayIntro}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-[10px] font-mono font-bold uppercase tracking-wider backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
-            style={{
-              borderColor: accent,
-              background: isIntroPlaying
-                ? accent
-                : isDark
-                  ? "rgba(28, 10, 14, 0.85)"
-                  : "rgba(255, 248, 238, 0.92)",
-              color: isIntroPlaying ? "#ffffff" : accentText,
-              boxShadow: isIntroPlaying
-                ? isDark
-                  ? "0 0 18px rgba(239,68,68,0.45)"
-                  : "0 0 16px rgba(178,58,46,0.35)"
-                : "none",
-            }}
-            title={isIntroPlaying ? "Stop voiced intro" : "Play voiced intro with subtitles"}
-          >
-            {isIntroPlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-            <span>{isIntroPlaying ? "Stop Intro" : introPlayedOnce ? "Replay Intro" : "Play Intro"}</span>
-          </button>
-        )}
-
-        {hasRealVideo && (
-          <button
-            type="button"
-            onClick={() => {
-              const nextMuted = !videoMuted
-              setVideoMuted(nextMuted)
-              if (videoRef.current) videoRef.current.muted = nextMuted
-            }}
-            className="p-2 rounded-xl border backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
-            style={{
-              borderColor: borderCol,
-              background: isDark ? "rgba(14,9,12,0.78)" : "rgba(255,250,242,0.85)",
-              color: "var(--text-primary)",
-            }}
-            title={videoMuted ? "Unmute Video" : "Mute Video"}
-          >
-            {videoMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-          </button>
-        )}
+          🔔 {screenUnlockedOnce ? `×${bellRings}` : `${bellRings % 5}/5`}
+        </span>
 
         {config.useWebGL && !webglError && (
           <div
@@ -5216,8 +5290,122 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         </div>
       )}
 
-      {/* ── Idle Cutscene CTA (shows cleanly above hint bar until intro plays) ── */}
-      {canShowIntroControls && !isIntroPlaying && (
+      {/* ── Right-Edge Hover Shortcut Drawer (Unlocked only after ringing the Suzu bell 5×!) ── */}
+      {screenUnlockedOnce && (
+        <div
+          className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex items-center"
+          onMouseEnter={() => setShortcutsOpen(true)}
+          onMouseLeave={() => setShortcutsOpen(false)}
+        >
+          {/* Thin subtle handle tab always resting cleanly on the right edge */}
+          <div
+            className="flex items-center justify-center w-6 h-16 rounded-l-xl border border-r-0 backdrop-blur-md cursor-pointer transition-opacity"
+            style={{
+              borderColor: borderCol,
+              background: isDark ? "rgba(16, 9, 14, 0.78)" : "rgba(255, 250, 242, 0.86)",
+              color: accentText,
+              opacity: shortcutsOpen ? 1 : 0.72,
+            }}
+            title="Hover to reveal unlocked Sanctuary video shortcuts"
+          >
+            <span className="text-[11px] font-mono leading-none">{shortcutsOpen ? "›" : "‹"}</span>
+          </div>
+
+          {/* Sliding shortcut buttons */}
+          <div
+            className="flex flex-col gap-1.5 p-2 rounded-l-2xl border border-r-0 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-300"
+            style={{
+              borderColor: borderCol,
+              background: isDark ? "rgba(14, 8, 12, 0.9)" : "rgba(255, 250, 242, 0.94)",
+              width: shortcutsOpen ? "158px" : "0px",
+              paddingLeft: shortcutsOpen ? "8px" : "0px",
+              paddingRight: shortcutsOpen ? "10px" : "0px",
+              opacity: shortcutsOpen ? 1 : 0,
+              pointerEvents: shortcutsOpen ? "auto" : "none",
+            }}
+          >
+            <span
+              className="text-[9px] font-mono font-bold uppercase tracking-widest px-1 whitespace-nowrap"
+              style={{ color: accentText }}
+            >
+              Video Shortcuts
+            </span>
+
+            {canShowIntroControls && (
+              <button
+                type="button"
+                onClick={handlePlayIntro}
+                className="inline-flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[10px] font-mono font-bold uppercase tracking-wider whitespace-nowrap transition-transform hover:scale-[1.03] cursor-pointer"
+                style={{
+                  borderColor: accent,
+                  background: isIntroPlaying ? accent : accentSoft,
+                  color: isIntroPlaying ? "#ffffff" : accentText,
+                }}
+              >
+                {isIntroPlaying ? <Square className="w-3 h-3 fill-current shrink-0" /> : <Play className="w-3 h-3 fill-current shrink-0" />}
+                <span>{isIntroPlaying ? "Stop Intro" : introPlayedOnce ? "Replay Intro" : "Play Intro"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const nextShow = !screenRevealedRef.current
+                screenRevealedRef.current = nextShow
+                setScreenRevealed(nextShow)
+                if (!nextShow) stopIntroPlayback()
+                playZenSound("wood", isDark)
+              }}
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono font-bold whitespace-nowrap transition-transform hover:scale-[1.03] cursor-pointer"
+              style={{
+                borderColor: borderCol,
+                background: isDark ? "rgba(22,12,18,0.8)" : "rgba(255,252,246,0.9)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <Film className="w-3 h-3 shrink-0" style={{ color: accentText }} />
+              <span>{screenRevealed ? "Hide Screen" : "Show Screen"}</span>
+            </button>
+
+            {hasRealVideo && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextMuted = !videoMuted
+                  setVideoMuted(nextMuted)
+                  if (videoRef.current) videoRef.current.muted = nextMuted
+                }}
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono font-bold whitespace-nowrap transition-transform hover:scale-[1.03] cursor-pointer"
+                style={{
+                  borderColor: borderCol,
+                  background: isDark ? "rgba(22,12,18,0.8)" : "rgba(255,252,246,0.9)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                {videoMuted ? <VolumeX className="w-3 h-3 shrink-0" /> : <Volume2 className="w-3 h-3 shrink-0" />}
+                <span>{videoMuted ? "Unmute" : "Mute"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono font-bold whitespace-nowrap transition-transform hover:scale-[1.03] cursor-pointer"
+              style={{
+                borderColor: borderCol,
+                background: isDark ? "rgba(22,12,18,0.8)" : "rgba(255,252,246,0.9)",
+                color: accentText,
+              }}
+            >
+              <Film className="w-3 h-3 shrink-0" />
+              <span>{customVideoUrl ? "Change Video" : "Preview Video"}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Idle Cutscene CTA (shows ONLY once the video screen has been revealed by the bell!) ── */}
+      {screenRevealed && canShowIntroControls && !isIntroPlaying && (
         <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20">
           <button
             type="button"
@@ -5272,11 +5460,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               {orbHint ||
                 (cameraMode === "walk"
                   ? "First-Person Walk · WASD / click path to walk · Drag to look 360° · V: switch cam"
-                  : !orbAwakened
-                    ? "Click the Spirit Orb on its pedestal to awaken it · Drag: orbit · V: Walk mode"
-                    : cameraMode === "orb"
-                      ? "Follow Orb · WASD moves light · Click empty pedestal to dock · V: Walk mode"
-                      : "Click floor/lanterns: move orb · Click pedestal: dock · Drag: orbit · V: Orb/Walk")}
+                  : !screenUnlockedOnce
+                    ? `Ring the Suzu bell on the Torii gate (${bellRings % 5}/5) · Drag: orbit · V: Orb/Walk`
+                    : !orbAwakened
+                      ? "Click Spirit Orb on pedestal to awaken · Hover right edge for video shortcuts"
+                      : cameraMode === "orb"
+                        ? "Follow Orb · WASD moves light · Click empty pedestal to dock · V: Walk mode"
+                        : "Click floor/lanterns: move orb · Click bell 5×: screen · Hover right edge: shortcuts")}
             </span>
           </div>
         </div>
