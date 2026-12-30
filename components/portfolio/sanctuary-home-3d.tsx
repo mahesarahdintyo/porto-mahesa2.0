@@ -234,6 +234,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const orbAwakenedRef = useRef(false)
   const screenRevealedRef = useRef(false)
+  const screenUnlockedOnceRef = useRef(false)
   const bellRingsRef = useRef(0)
   const cutsceneActiveRef = useRef(false)
   const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
@@ -279,6 +280,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setScreenRevealed(false)
     screenRevealedRef.current = false
     setScreenUnlockedOnce(false)
+    screenUnlockedOnceRef.current = false
     setShortcutsOpen(false)
     setLitLanternCount(0)
     setOrbAwakened(false)
@@ -4133,8 +4135,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         orbLight.intensity = isDark ? 16 : 10
 
         if (cycle === 0) {
+          const isFirstUnlock = !screenUnlockedOnceRef.current
           const nextShow = !screenRevealedRef.current
           screenRevealedRef.current = nextShow
+          screenUnlockedOnceRef.current = true
           setScreenRevealed(nextShow)
           setScreenUnlockedOnce(true)
           playZenSound(isDark ? "gong" : "chime", isDark)
@@ -4142,12 +4146,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             clearTimeout(revealTimerRef.current)
             revealTimerRef.current = null
           }
-          if (nextShow) {
+          if (nextShow && isFirstUnlock) {
             setOrbHint("Sacred Seal unlocked! Playing Sanctuary Intro...")
             revealTimerRef.current = setTimeout(() => {
               startIntroRef.current()
               revealTimerRef.current = null
             }, 340)
+          } else if (nextShow) {
+            setOrbHint("Video screen revealed · Click screen or right shortcuts to play")
           } else {
             stopIntroRef.current()
             setOrbHint("Video screen sealed away · Ring bell 5× to recall")
@@ -4158,7 +4164,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           setOrbHint(
             screenRevealedRef.current
               ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to hide screen`
-              : `🔔 ${cycle}/5 · Ring ${5 - cycle} more to reveal intro`
+              : screenUnlockedOnceRef.current
+                ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to show screen`
+                : `🔔 ${cycle}/5 · Ring ${5 - cycle} more to reveal intro`
           )
           setTimeout(() => setOrbHint(null), 1600)
         }
