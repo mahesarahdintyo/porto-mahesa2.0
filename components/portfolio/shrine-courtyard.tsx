@@ -746,6 +746,10 @@ export function ShrineCourtyard() {
   }
 
   const handleOpenShrine = useCallback((id: ShrineId) => {
+    // Enter true browser fullscreen (F11-style) directly inside the user click gesture for Home 3D!
+    if (id === "hero" && typeof document !== "undefined" && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {})
+    }
     // Trigger instant ripple feedback and immediately open the Naruto-style gate confirm modal
     setRippleShrine(id)
     setTimeout(() => setRippleShrine(null), 650)

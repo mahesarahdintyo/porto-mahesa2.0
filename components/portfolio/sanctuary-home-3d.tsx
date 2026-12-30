@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 import {
   BookOpen,
+  Check,
+  ChevronLeft,
   Compass,
   Crosshair,
   ExternalLink,
@@ -17,6 +19,7 @@ import {
   Move,
   Play,
   RotateCcw,
+  ScrollText,
   Sparkles,
   Square,
   Volume2,
@@ -231,6 +234,7 @@ export function SanctuaryHome3D({
   const isIntroPlayingRef = useRef(false)
 
   const [codexOpen, setCodexOpen] = useState(false)
+  const [questOpen, setQuestOpen] = useState(true)
   const [introBannerVisible, setIntroBannerVisible] = useState(true)
   const [showIdleHint, setShowIdleHint] = useState(true)
   const [controlsHovered, setControlsHovered] = useState(false)
@@ -503,7 +507,14 @@ export function SanctuaryHome3D({
     if (!vid) return
     vid.loop = false
     vid.muted = false
-    vid.currentTime = 0
+    // Avoid a redundant cold decoder seek when already resting at frame 0
+    if (vid.currentTime > 0.12) {
+      try {
+        vid.currentTime = 0
+      } catch {
+        // Ignore seek error while loading metadata
+      }
+    }
     setVideoMuted(false)
     setVideoTime(0)
     setIsIntroPlaying(true)
@@ -511,12 +522,19 @@ export function SanctuaryHome3D({
     posterSettledRef.current = true
     videoFrameDirtyRef.current = true
     focusScreenRef.current?.(true)
-    vid.play().catch(() => {
-      // Fallback muted if browser policy blocks unmuted playback
-      vid.muted = true
-      setVideoMuted(true)
-      vid.play().catch(() => {})
-    })
+    const tryPlay = () => {
+      vid.play().catch(() => {
+        // Fallback muted if browser policy blocks unmuted playback
+        vid.muted = true
+        setVideoMuted(true)
+        vid.play().catch(() => {})
+      })
+    }
+    if (vid.readyState >= 2) {
+      tryPlay()
+    } else {
+      vid.addEventListener("canplay", tryPlay, { once: true })
+    }
   }
 
   const stopIntroPlayback = () => {
@@ -1076,11 +1094,13 @@ export function SanctuaryHome3D({
     }
 
     let videoTex: THREE.VideoTexture | null = null
+    let lastUploadedVideoTime = -1
     if (videoRef.current) {
       videoTex = new THREE.VideoTexture(videoRef.current)
       videoTex.colorSpace = THREE.SRGBColorSpace
       videoTex.minFilter = THREE.LinearFilter
       videoTex.magFilter = THREE.LinearFilter
+      videoTex.generateMipmaps = false
     }
 
     const screenMat = new THREE.MeshBasicMaterial({
@@ -4953,7 +4973,7 @@ export function SanctuaryHome3D({
               revealTimerRef.current = setTimeout(() => {
                 startIntroRef.current()
                 revealTimerRef.current = null
-              }, 340)
+              }, 520)
             } else if (!isDark && !matsuriActiveRef.current && nextTotal === 15) {
               setOrbHint("🌸 The sakura wind stirs... Ring 5 more times!")
             } else if (nextShow) {
@@ -5176,6 +5196,11 @@ export function SanctuaryHome3D({
         const order: Array<"sanctuary" | "orb" | "walk"> = ["sanctuary", "orb", "walk"]
         const nextIdx = (order.indexOf(cameraModeRef.current) + 1) % order.length
         setCameraModeRef.current(order[nextIdx])
+        return
+      }
+      if (k === "q" && !e.repeat) {
+        setQuestOpen((prev) => !prev)
+        playZenSound("paper", isDark)
         return
       }
       if (k === "e" && !e.repeat && lastNearBasinState) {
@@ -5481,10 +5506,17 @@ export function SanctuaryHome3D({
           screenMat.map = videoTex
           screenMat.needsUpdate = true
           videoFrameDirtyRef.current = true
+          lastUploadedVideoTime = -1
         }
-        if (!vid.paused || videoFrameDirtyRef.current) {
+        if (!vid.paused) {
+          // Upload to GPU ONLY when the 24fps video actually advances to a new frame (huge perf win!)
+          if (Math.abs(vid.currentTime - lastUploadedVideoTime) > 0.018) {
+            lastUploadedVideoTime = vid.currentTime
+            videoTex.needsUpdate = true
+          }
+        } else if (videoFrameDirtyRef.current) {
           videoTex.needsUpdate = true
-          if (vid.paused && !vid.seeking) videoFrameDirtyRef.current = false
+          if (!vid.seeking) videoFrameDirtyRef.current = false
         }
       } else if (posterImgLoaded && posterTex) {
         if (screenMat.map !== posterTex) {
@@ -6001,7 +6033,7 @@ export function SanctuaryHome3D({
         poster={activePosterSrc || undefined}
         muted={videoMuted}
         playsInline
-        preload="metadata"
+        preload="auto"
         onLoadedData={(e) => {
           videoReadyRef.current = true
           setHasRealVideo(true)
@@ -6024,7 +6056,13 @@ export function SanctuaryHome3D({
           videoFrameDirtyRef.current = true
         }}
         onTimeUpdate={(e) => {
-          if (isIntroPlaying) setVideoTime(e.currentTarget.currentTime)
+          if (!isIntroPlaying) return
+          const t = e.currentTarget.currentTime
+          // Only re-render React when subtitle cue actually changes (avoids heavy 7K-line re-renders during playback!)
+          const cues = INTRO_SUBTITLES[isDark ? "yurei" : "hanami"]
+          const prevIdx = cues.findIndex((c) => videoTime >= c.start && videoTime < c.end)
+          const nextIdx = cues.findIndex((c) => t >= c.start && t < c.end)
+          if (prevIdx !== nextIdx || t < 0.25) setVideoTime(t)
         }}
         onEnded={(e) => {
           const vid = e.currentTarget
@@ -6153,6 +6191,283 @@ export function SanctuaryHome3D({
               </button>
             </div>
           </div>
+        )
+      })()}
+
+      {/* ── Dedicated Left-Side Collapsible RPG Quest Log (guides player through every secret!) ── */}
+      {(() => {
+        if (matsuriCineActive || oniScarePhase !== "idle" || isIntroPlaying) return null
+        const titleShowing = introBannerVisible || hudPinned
+        if (titleShowing && !hudPinned) return null
+
+        const quests = [
+          {
+            id: "bell-screen",
+            title: "Unseal the Intro Screen",
+            desc: "Ring the golden Suzu bell on the Torii gate 5×",
+            done: screenUnlockedOnce,
+            progress: screenUnlockedOnce ? "5/5" : `${Math.min(5, bellRings)}/5`,
+          },
+          {
+            id: "awaken-orb",
+            title: "Awaken the Spirit Orb",
+            desc: "Click the glowing Orb on the left lotus pedestal",
+            done: orbAwakened || litLanternCount > 0,
+            progress: orbAwakened || litLanternCount > 0 ? "1/1" : "0/1",
+          },
+          {
+            id: "lanterns",
+            title: "Light 6 Spirit Lanterns",
+            desc: "Guide the Orb (WASD / click floor) to outer lanterns",
+            done: litLanternCount >= 6,
+            progress: `${litLanternCount}/6`,
+          },
+          {
+            id: "basin",
+            title: "Follow the Secret Path (影)",
+            desc: "Press V → Walk right-front trail & drain basin ×3",
+            done: waterLeft === 0 || basinDraining,
+            progress: `${Math.min(3, 3 - waterLeft)}/3`,
+            action: () => setCameraModeRef.current("walk"),
+            actionLabel: cameraMode === "walk" ? "Walking" : "Go Walk",
+          },
+          {
+            id: "secret",
+            title: isDark
+              ? oniActive
+                ? "The Guardian Awakens"
+                : "Whispers of the Bell"
+              : omamoriUnlocked || matsuriActive
+                ? "Sakura Matsuri · 桜守"
+                : "Secret of the Bell",
+            desc: isDark
+              ? oniActive
+                ? "Patrolling the Suzu bell — light 6/6 or click 鎮"
+                : "Rumor: the bell remembers every single chime…"
+              : omamoriUnlocked || matsuriActive
+                ? "20× blessing unlocked — replay anytime from 桜守"
+                : "Keep ringing the Suzu bell to wake a hidden gift…",
+            done: isDark ? oniActive : omamoriUnlocked || matsuriActive,
+            progress: isDark
+              ? oniActive
+                ? "!"
+                : "???"
+              : omamoriUnlocked || matsuriActive
+                ? "✓"
+                : bellRings >= 10
+                  ? `${Math.min(20, bellRings)}/20`
+                  : "???",
+          },
+        ]
+
+        const completedCount = quests.filter((q) => q.done).length
+        const nextActiveId = quests.find((q) => !q.done)?.id ?? null
+        const pct = Math.round((completedCount / quests.length) * 100)
+        const questTop = topChromeVisible
+          ? hudPinned
+            ? "226px"
+            : "76px"
+          : hudPinned
+            ? "166px"
+            : "16px"
+
+        return (
+          <aside
+            aria-label="Sanctuary Quest Log"
+            className="absolute left-4 z-20 transition-all duration-300"
+            style={{
+              top: questTop,
+              transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            {!questOpen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuestOpen(true)
+                  playZenSound("paper", isDark)
+                }}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border backdrop-blur-md shadow-lg text-[10px] font-mono font-bold cursor-pointer transition-all hover:scale-105"
+                style={{
+                  borderColor: completedCount === quests.length ? (isDark ? "#ef4444" : "#d97706") : borderCol,
+                  background: isDark ? "rgba(12, 7, 10, 0.72)" : "rgba(255, 250, 242, 0.8)",
+                  color: accentText,
+                }}
+                title="Open Sanctuary Quests (Shortcut: Q)"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${nextActiveId ? "animate-pulse" : ""}`}
+                  style={{ background: completedCount === quests.length ? (isDark ? "#f87171" : "#d97706") : accent }}
+                />
+                <ScrollText className="w-3 h-3" />
+                <span>Quests {completedCount}/{quests.length}</span>
+              </button>
+            ) : (
+              <div
+                className="w-[min(86vw,256px)] rounded-2xl border backdrop-blur-xl shadow-2xl overflow-hidden"
+                style={{
+                  borderColor: borderCol,
+                  background: isDark ? "rgba(12, 7, 10, 0.78)" : "rgba(255, 250, 242, 0.84)",
+                  boxShadow: isDark
+                    ? "0 16px 36px rgba(0,0,0,0.65)"
+                    : "0 12px 28px rgba(84,48,26,0.16)",
+                  animation: "hanakage-chamber-enter 0.25s ease-out both",
+                }}
+              >
+                {/* Header */}
+                <div
+                  className="flex items-center justify-between px-3 py-2 border-b"
+                  style={{
+                    borderColor: isDark ? "rgba(239,68,68,0.2)" : "rgba(178,58,46,0.16)",
+                  }}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <ScrollText className="w-3.5 h-3.5 shrink-0" style={{ color: accentText }} />
+                    <span
+                      className="text-[10px] font-mono font-bold uppercase tracking-wider truncate"
+                      style={{ color: accentText }}
+                    >
+                      Sanctuary Quests
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[9px] font-mono font-bold opacity-70" style={{ color: "var(--text-primary)" }}>
+                      {completedCount}/{quests.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuestOpen(false)
+                        playZenSound("paper", isDark)
+                      }}
+                      className="p-0.5 rounded-md opacity-65 hover:opacity-100 cursor-pointer transition-opacity"
+                      title="Hide Quest Log (Shortcut: Q)"
+                      aria-label="Hide Quest Log"
+                      style={{ color: accentText }}
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Overall progress bar */}
+                <div className="h-[2px] w-full" style={{ background: isDark ? "rgba(255,255,255,0.06)" : "rgba(178,58,46,0.1)" }}>
+                  <div
+                    className="h-full transition-all duration-500"
+                    style={{
+                      width: `${pct}%`,
+                      background: isDark
+                        ? "linear-gradient(90deg, #dc2626, #f87171)"
+                        : "linear-gradient(90deg, #b23a2e, #f59e0b)",
+                    }}
+                  />
+                </div>
+
+                {/* Quest items */}
+                <ul className="p-2 space-y-1">
+                  {quests.map((q) => {
+                    const isActive = q.id === nextActiveId
+                    return (
+                      <li
+                        key={q.id}
+                        className="rounded-xl px-2 py-1.5 transition-colors"
+                        style={{
+                          background: isActive
+                            ? isDark
+                              ? "rgba(220,38,38,0.14)"
+                              : "rgba(245,158,11,0.12)"
+                            : "transparent",
+                          border: isActive
+                            ? `1px solid ${isDark ? "rgba(239,68,68,0.3)" : "rgba(217,119,6,0.28)"}`
+                            : "1px solid transparent",
+                          opacity: q.done ? 0.62 : 1,
+                        }}
+                      >
+                        <div className="flex items-start gap-2">
+                          <span
+                            className={`mt-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 border ${
+                              isActive ? "animate-pulse" : ""
+                            }`}
+                            style={{
+                              borderColor: q.done || isActive ? accent : borderCol,
+                              background: q.done ? accent : "transparent",
+                              color: "#ffffff",
+                            }}
+                          >
+                            {q.done ? (
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            ) : isActive ? (
+                              <span className="w-1.5 h-1.5 rounded-full" style={{ background: accent }} />
+                            ) : null}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`text-[10.5px] font-mono font-bold leading-tight ${
+                                  q.done ? "line-through" : ""
+                                }`}
+                                style={{ color: isActive ? accentText : "var(--text-primary)" }}
+                              >
+                                {q.title}
+                              </span>
+                              <span
+                                className="text-[9px] font-mono opacity-75 shrink-0"
+                                style={{ color: accentText }}
+                              >
+                                {q.progress}
+                              </span>
+                            </div>
+                            <p
+                              className="text-[9.5px] leading-snug mt-0.5 opacity-75"
+                              style={{ color: "var(--text-muted)" }}
+                            >
+                              {q.desc}
+                            </p>
+                            {q.action && !q.done && (
+                              <button
+                                type="button"
+                                onClick={q.action}
+                                className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9px] font-mono font-bold cursor-pointer hover:scale-105 transition-transform"
+                                style={{
+                                  borderColor: borderCol,
+                                  background: accentSoft,
+                                  color: accentText,
+                                }}
+                              >
+                                <Footprints className="w-2.5 h-2.5" />
+                                <span>{q.actionLabel}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+
+                {/* Compact dual-realm & shortcut footer */}
+                <div
+                  className="px-3 py-2 border-t text-[9px] font-mono leading-relaxed space-y-0.5 opacity-75"
+                  style={{
+                    borderColor: isDark ? "rgba(239,68,68,0.18)" : "rgba(178,58,46,0.14)",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  <div>
+                    <span style={{ color: accentText }}>V</span> cam ·{" "}
+                    <span style={{ color: accentText }}>H</span> HUD ·{" "}
+                    <span style={{ color: accentText }}>F</span> full ·{" "}
+                    <span style={{ color: accentText }}>Q</span> hide
+                  </div>
+                  <div>
+                    {isDark
+                      ? "☀ Switch to Hanami in Garden for a different world!"
+                      : "🌙 Switch to Yūrei in Garden for a dark secret!"}
+                  </div>
+                </div>
+              </div>
+            )}
+          </aside>
         )
       })()}
 

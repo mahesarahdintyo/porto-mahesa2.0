@@ -144,6 +144,7 @@ export function ShrineChamberModal({
   const wasOpenRef = useRef(false)
   const prevShrineRef = useRef<ShrineId | null>(null)
   const readyWaitStartRef = useRef(0)
+  const hasOpenedGateRef = useRef(false)
   const isImmersiveHome = activeShrine === "hero"
 
   const handleChamberReady = useCallback(() => {
@@ -157,6 +158,7 @@ export function ShrineChamberModal({
     if (!activeShrine) {
       wasOpenRef.current = false
       prevShrineRef.current = null
+      hasOpenedGateRef.current = false
       setClosingOut(false)
       setDoorsOpen(false)
       setGatePhase("confirm")
@@ -173,6 +175,7 @@ export function ShrineChamberModal({
 
     wasOpenRef.current = true
     prevShrineRef.current = activeShrine
+    hasOpenedGateRef.current = false
     isClosingRef.current = false
     readyWaitStartRef.current = performance.now()
 
@@ -222,16 +225,18 @@ export function ShrineChamberModal({
   }, [activeShrine, isDark])
 
   // Once the chamber is mounted & reports ready AND minimum dramatic seal display elapsed -> open Shoji!
+  // NOTE: gatePhase is intentionally excluded from deps so setting gatePhase("open") never cancels its own timers!
   useEffect(() => {
-    if (!activeShrine || !mountChamber || !chamberReady || gatePhase === "open") return
+    if (!activeShrine || !mountChamber || !chamberReady || hasOpenedGateRef.current) return
     const minDuration = READY_GATED_SHRINES.has(activeShrine) ? 820 : 560
     const elapsed = performance.now() - readyWaitStartRef.current
     const waitMs = Math.max(0, minDuration - elapsed)
 
-    let unmountTimer: ReturnType<typeof setTimeout> | null = null
     let openRaf1 = 0
     let openRaf2 = 0
     const finishTimer = setTimeout(() => {
+      if (hasOpenedGateRef.current) return
+      hasOpenedGateRef.current = true
       setGateProgress(100)
       setGatePhase("open")
       playZenSound("shoji", isDark)
@@ -240,18 +245,23 @@ export function ShrineChamberModal({
           setDoorsOpen(true)
         })
       })
-      unmountTimer = setTimeout(() => {
-        setOverlayMounted(false)
-      }, 320)
     }, waitMs)
 
     return () => {
       clearTimeout(finishTimer)
-      if (unmountTimer) clearTimeout(unmountTimer)
       cancelAnimationFrame(openRaf1)
       cancelAnimationFrame(openRaf2)
     }
-  }, [activeShrine, mountChamber, chamberReady, gatePhase, isDark])
+  }, [activeShrine, mountChamber, chamberReady, isDark])
+
+  // Fade out and unmount the gate overlay reliably after doors start opening
+  useEffect(() => {
+    if (gatePhase !== "open" || !overlayMounted) return
+    const unmountTimer = setTimeout(() => {
+      setOverlayMounted(false)
+    }, 320)
+    return () => clearTimeout(unmountTimer)
+  }, [gatePhase, overlayMounted])
 
   // Reset scroll position when switching chambers (without double-remounting WebGL)
   useEffect(() => {
@@ -266,6 +276,9 @@ export function ShrineChamberModal({
     setDoorsOpen(false)
     playZenSound("shoji", isDark)
     playZenSound("wood", isDark)
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {})
+    }
     setTimeout(() => {
       setClosingOut(true)
       setTimeout(() => {
