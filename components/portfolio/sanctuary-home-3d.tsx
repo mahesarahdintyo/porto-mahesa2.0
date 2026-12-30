@@ -7,9 +7,13 @@ import {
   Compass,
   Crosshair,
   ExternalLink,
+  Eye,
+  EyeOff,
   Film,
   Footprints,
   Mail,
+  Maximize2,
+  Minimize2,
   Move,
   Play,
   RotateCcw,
@@ -193,9 +197,21 @@ function createPlaceholderScreenCanvas(isDark: boolean): {
 
 interface SanctuaryHome3DProps {
   onWarp: (id: ShrineId) => void
+  hudPinned?: boolean
+  onToggleHud?: () => void
+  isFullscreen?: boolean
+  onToggleFullscreen?: () => void
+  topChromeVisible?: boolean
 }
 
-export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
+export function SanctuaryHome3D({
+  onWarp,
+  hudPinned = false,
+  onToggleHud,
+  isFullscreen = false,
+  onToggleFullscreen,
+  topChromeVisible = false,
+}: SanctuaryHome3DProps) {
   const { theme } = useHanakageTheme()
   const { profile, projects, skills, experiences, loading } = usePortfolioData()
   const { config } = useGraphicsSettings()
@@ -213,6 +229,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const isIntroPlayingRef = useRef(false)
 
   const [codexOpen, setCodexOpen] = useState(false)
+  const [introBannerVisible, setIntroBannerVisible] = useState(true)
+  const [showIdleHint, setShowIdleHint] = useState(true)
+  const [controlsHovered, setControlsHovered] = useState(false)
   const [videoMuted, setVideoMuted] = useState(true)
   const [isIntroPlaying, setIsIntroPlaying] = useState(false)
   const [introPlayedOnce, setIntroPlayedOnce] = useState(false)
@@ -293,6 +312,18 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       if (customVideoUrl) URL.revokeObjectURL(customVideoUrl)
     }
   }, [customVideoUrl])
+
+  // Fade out opening title card & idle bottom hint so the 3D sanctuary breathes cleanly
+  useEffect(() => {
+    setIntroBannerVisible(true)
+    setShowIdleHint(true)
+    const bannerTimer = setTimeout(() => setIntroBannerVisible(false), 3200)
+    const hintTimer = setTimeout(() => setShowIdleHint(false), 4800)
+    return () => {
+      clearTimeout(bannerTimer)
+      clearTimeout(hintTimer)
+    }
+  }, [isDark])
 
   // Hydrate persisted Secret Omamori collectible from localStorage
   useEffect(() => {
@@ -5945,13 +5976,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const borderCol = isDark ? "rgba(220,38,38,0.32)" : "rgba(178,58,46,0.28)"
 
   return (
-    <div className="relative w-full h-full min-h-[68vh] rounded-3xl overflow-hidden border select-none"
+    <div
+      className="relative w-full h-full overflow-hidden select-none"
       style={{
-        borderColor: borderCol,
         background: isDark ? "#090508" : "#f4e8d6",
-        boxShadow: isDark
-          ? "0 24px 60px rgba(0,0,0,0.85)"
-          : "0 20px 50px rgba(84,48,26,0.18)",
       }}
     >
       {/* Hidden/Source Video Element feeding the 3D WebGL Screen texture (preload metadata for fast open; instant JPG handles idle poster) */}
@@ -6056,55 +6084,129 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         </div>
       )}
 
-      {/* ── Top-Left Game Character Nameplate ── */}
-      <div
-        className="absolute top-4 left-4 z-10 rounded-2xl border p-3.5 sm:p-4 backdrop-blur-md max-w-[270px] sm:max-w-xs"
-        style={{
-          borderColor: borderCol,
-          background: isDark ? "rgba(12, 7, 10, 0.72)" : "rgba(255, 250, 242, 0.78)",
-        }}
-      >
-        <div className="inline-flex items-center gap-1.5 text-[9px] font-mono uppercase tracking-widest mb-1" style={{ color: accentText }}>
-          <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: accent }} />
-          <span>{isDark ? "3D Yūrei Sanctuary" : "3D Hanami Sanctuary"}</span>
-        </div>
-        <h2 className="hanakage-heading text-xl sm:text-2xl font-bold leading-tight" style={{ color: "var(--text-primary)" }}>
-          {loading ? "—" : profile?.name || "Hanakage"}
-        </h2>
-        <p className="text-[11px] font-mono opacity-75 mt-0.5 truncate" style={{ color: accentText }}>
-          {profile?.title || "Interface Designer & Developer"}
-        </p>
+      {/* ── Opening Title Card (shows briefly for ~3.2s or when HUD pinned via H, keeping the 3D sky clean!) ── */}
+      {(() => {
+        const showTitle =
+          !matsuriCineActive &&
+          oniScarePhase === "idle" &&
+          (introBannerVisible || hudPinned)
+        return (
+          <div
+            className="absolute left-4 z-10 rounded-2xl border p-3.5 sm:p-4 backdrop-blur-md max-w-[270px] sm:max-w-xs transition-all duration-500"
+            style={{
+              top: topChromeVisible ? "76px" : "16px",
+              borderColor: borderCol,
+              background: isDark ? "rgba(12, 7, 10, 0.72)" : "rgba(255, 250, 242, 0.78)",
+              opacity: showTitle ? 1 : 0,
+              transform: showTitle ? "translate3d(0, 0, 0)" : "translate3d(-12px, -8px, 0)",
+              pointerEvents: showTitle ? "auto" : "none",
+              transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            <div className="inline-flex items-center gap-1.5 text-[9px] font-mono uppercase tracking-widest mb-1" style={{ color: accentText }}>
+              <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: accent }} />
+              <span>{isDark ? "3D Yūrei Sanctuary" : "3D Hanami Sanctuary"}</span>
+            </div>
+            <h2 className="hanakage-heading text-xl sm:text-2xl font-bold leading-tight" style={{ color: "var(--text-primary)" }}>
+              {loading ? "—" : profile?.name || "Hanakage"}
+            </h2>
+            <p className="text-[11px] font-mono opacity-75 mt-0.5 truncate" style={{ color: accentText }}>
+              {profile?.title || "Interface Designer & Developer"}
+            </p>
 
-        <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-mono">
-          <button
-            type="button"
-            onClick={() => onWarp("projects")}
-            className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
-            style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
-          >
-            卷 {projects.length} Works
-          </button>
-          <button
-            type="button"
-            onClick={() => onWarp("skills")}
-            className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
-            style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
-          >
-            印 {skills.length} Arts
-          </button>
-          <button
-            type="button"
-            onClick={() => onWarp("experience")}
-            className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
-            style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
-          >
-            歩 {experiences.length} Steps
-          </button>
-        </div>
-      </div>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-mono">
+              <button
+                type="button"
+                onClick={() => onWarp("projects")}
+                className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+                style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+              >
+                卷 {projects.length} Works
+              </button>
+              <button
+                type="button"
+                onClick={() => onWarp("skills")}
+                className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+                style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+              >
+                印 {skills.length} Arts
+              </button>
+              <button
+                type="button"
+                onClick={() => onWarp("experience")}
+                className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+                style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+              >
+                歩 {experiences.length} Steps
+              </button>
+            </div>
+          </div>
+        )
+      })()}
 
-      {/* ── Top-Right Action Controls (Reset Camera, Video Preview, Audio, Codex) ── */}
-      <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+      {/* ── Minimal Translucent Corner Toggles (HUD Pin + Fullscreen) — stays ultra-subtle so game world shines! ── */}
+      {!matsuriCineActive && oniScarePhase === "idle" && (
+        <div
+          className="fixed top-3.5 right-4 z-20 flex items-center gap-1.5 transition-all duration-300"
+          style={{
+            opacity: topChromeVisible ? 0 : 0.62,
+            pointerEvents: topChromeVisible ? "none" : "auto",
+          }}
+        >
+          {onToggleHud && (
+            <button
+              type="button"
+              onClick={onToggleHud}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[10px] font-mono font-bold backdrop-blur-md transition-all hover:opacity-100 hover:scale-105 cursor-pointer"
+              style={{
+                borderColor: borderCol,
+                background: isDark ? "rgba(14, 9, 12, 0.65)" : "rgba(255, 250, 242, 0.72)",
+                color: accentText,
+              }}
+              title="Toggle HUD & Navigation (Shortcut: H)"
+            >
+              {hudPinned ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              <span className="hidden sm:inline">HUD</span>
+            </button>
+          )}
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className="inline-flex items-center justify-center p-1.5 rounded-full border backdrop-blur-md transition-all hover:opacity-100 hover:scale-105 cursor-pointer"
+              style={{
+                borderColor: borderCol,
+                background: isDark ? "rgba(14, 9, 12, 0.65)" : "rgba(255, 250, 242, 0.72)",
+                color: accentText,
+              }}
+              title={isFullscreen ? "Exit Fullscreen (F)" : "Fullscreen (F)"}
+              aria-label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+            >
+              {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ── Auto-Hide Top-Right Action Controls (slides in on top-edge hover, H key, or active Oni alert!) ── */}
+      {(() => {
+        const showControls =
+          !matsuriCineActive &&
+          oniScarePhase === "idle" &&
+          (hudPinned || topChromeVisible || controlsHovered || codexOpen || (isDark && oniActive))
+        return (
+          <div
+            onMouseEnter={() => setControlsHovered(true)}
+            onMouseLeave={() => setControlsHovered(false)}
+            className="absolute right-4 z-20 flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end transition-all duration-300"
+            style={{
+              top: topChromeVisible ? "76px" : "52px",
+              opacity: showControls ? 1 : 0,
+              transform: showControls ? "translate3d(0, 0, 0)" : "translate3d(12px, -8px, 0)",
+              pointerEvents: showControls ? "auto" : "none",
+              transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
         {config.useWebGL && !webglError && (
           <span
             className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono backdrop-blur-md transition-all"
@@ -6274,29 +6376,65 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           <BookOpen className="w-3.5 h-3.5" />
           <span>{codexOpen ? "Hide Bio" : "Codex"}</span>
         </button>
-      </div>
+          </div>
+        )
+      })()}
 
-      {/* ── Expandable Bio / Links Codex Overlay (keeps 3D room unobstructed by default) ── */}
+      {/* ── Expandable Bio / Links Codex Overlay (now also holds Nameplate & Stats!) ── */}
       {codexOpen && (
         <div
-          className="absolute right-4 bottom-14 z-20 w-[min(90vw,360px)] rounded-2xl border p-5 backdrop-blur-xl shadow-2xl space-y-3"
+          className="absolute right-4 bottom-20 z-20 w-[min(90vw,360px)] rounded-2xl border p-5 backdrop-blur-xl shadow-2xl space-y-3"
           style={{
             borderColor: borderCol,
             background: isDark ? "rgba(14, 9, 12, 0.92)" : "rgba(253, 246, 236, 0.94)",
             animation: "hanakage-chamber-enter 0.28s ease-out both",
           }}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest" style={{ color: accentText }}>
-              Sanctuary Codex
-            </span>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-[9px] font-mono font-bold uppercase tracking-widest block" style={{ color: accentText }}>
+                Sanctuary Codex · {isDark ? "Yūrei" : "Hanami"}
+              </span>
+              <h3 className="hanakage-heading text-lg font-bold leading-tight mt-0.5" style={{ color: "var(--text-primary)" }}>
+                {loading ? "—" : profile?.name || "Hanakage"}
+              </h3>
+              <p className="text-[10px] font-mono opacity-75 truncate" style={{ color: accentText }}>
+                {profile?.title || "Interface Designer & Developer"}
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setCodexOpen(false)}
-              className="opacity-60 hover:opacity-100 cursor-pointer"
+              className="opacity-60 hover:opacity-100 cursor-pointer shrink-0"
               aria-label="Close codex"
             >
               <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+            <button
+              type="button"
+              onClick={() => onWarp("projects")}
+              className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+              style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+            >
+              卷 {projects.length} Works
+            </button>
+            <button
+              type="button"
+              onClick={() => onWarp("skills")}
+              className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+              style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+            >
+              印 {skills.length} Arts
+            </button>
+            <button
+              type="button"
+              onClick={() => onWarp("experience")}
+              className="px-2 py-0.5 rounded-md border cursor-pointer hover:scale-105 transition-transform"
+              style={{ borderColor: borderCol, background: accentSoft, color: accentText }}
+            >
+              歩 {experiences.length} Steps
             </button>
           </div>
           <p className="hanakage-body-text text-xs sm:text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
@@ -6882,9 +7020,16 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         </div>
       )}
 
-      {/* ── Bottom Control Hint Bar ── */}
-      {config.useWebGL && !webglError && !matsuriCineActive && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[92%]">
+      {/* ── Bottom Control Hint Bar (auto-fades unless active event/hint or HUD pinned) ── */}
+      {config.useWebGL && !webglError && !matsuriCineActive && oniScarePhase === "idle" && (
+        <div
+          className="absolute left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[92%] transition-all duration-500"
+          style={{
+            bottom: hudPinned ? "86px" : "16px",
+            opacity: orbHint || showIdleHint || hudPinned ? 1 : 0,
+            transform: `translate(-50%, ${orbHint || showIdleHint || hudPinned ? "0px" : "8px"})`,
+          }}
+        >
           <div
             className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-[10px] font-mono backdrop-blur-md truncate"
             style={{
@@ -6897,14 +7042,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             <span>
               {orbHint ||
                 (cameraMode === "walk"
-                  ? "First-Person Walk · WASD / click path to walk · Drag to look 360° · V: switch cam"
+                  ? "First-Person Walk · WASD / click path · Drag: look · H: HUD · F: Fullscreen"
                   : !screenUnlockedOnce
-                    ? `Ring the Suzu bell on the Torii gate (${bellRings % 5}/5) · Drag: orbit · V: Orb/Walk`
+                    ? `Ring Suzu bell (${bellRings % 5}/5) · Drag: orbit · H: HUD · F: Fullscreen`
                     : !orbAwakened
-                      ? "Click Spirit Orb on pedestal to awaken · Hover right edge for video shortcuts"
+                      ? "Click Spirit Orb to awaken · Hover edges or press H for HUD"
                       : cameraMode === "orb"
-                        ? "Follow Orb · WASD moves light · Click empty pedestal to dock · V: Walk mode"
-                        : "Click floor/lanterns: move orb · Click bell 5×: screen · Hover right edge: shortcuts")}
+                        ? "Follow Orb · WASD moves light · H: HUD · V: Walk"
+                        : "Click floor/lanterns: move orb · Hover edges or press H for menus")}
             </span>
           </div>
         </div>

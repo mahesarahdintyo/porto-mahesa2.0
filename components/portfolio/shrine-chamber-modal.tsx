@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react"
 import { useHanakageTheme } from "./theme-provider"
 import { playZenSound } from "@/lib/sound"
-import { X } from "lucide-react"
+import { Maximize2, Minimize2, X } from "lucide-react"
 import {
   AboutChamber,
   ExperienceChamber,
@@ -99,9 +99,16 @@ export function ShrineChamberModal({
 
   const [doorsOpen, setDoorsOpen] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
+  const [hudPinned, setHudPinned] = useState(false)
+  const [edgeTop, setEdgeTop] = useState(false)
+  const [edgeBottom, setEdgeBottom] = useState(false)
+  const [headerHovered, setHeaderHovered] = useState(false)
+  const [dockHovered, setDockHovered] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const isClosingRef = useRef(false)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const wasOpenRef = useRef(false)
+  const isImmersiveHome = activeShrine === "hero"
 
   // Open Shoji doors only after WebGL/chamber paints its first frame so sliding stays butter-smooth
   useEffect(() => {
@@ -164,11 +171,66 @@ export function ShrineChamberModal({
     onSelectShrine(id)
   }
 
-  // Close on ESC key
+  // Track browser fullscreen state & edge hover for immersive Home 3D auto-hide chrome
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener("fullscreenchange", onFsChange)
+    return () => document.removeEventListener("fullscreenchange", onFsChange)
+  }, [])
+
+  useEffect(() => {
+    if (!activeShrine || activeShrine !== "hero") {
+      setEdgeTop(false)
+      setEdgeBottom(false)
+      return
+    }
+    const onPointerMove = (e: MouseEvent) => {
+      setEdgeTop(e.clientY <= 68)
+      setEdgeBottom(e.clientY >= window.innerHeight - 86)
+    }
+    const onMouseLeaveWindow = () => {
+      setEdgeTop(false)
+      setEdgeBottom(false)
+    }
+    window.addEventListener("mousemove", onPointerMove)
+    document.addEventListener("mouseleave", onMouseLeaveWindow)
+    return () => {
+      window.removeEventListener("mousemove", onPointerMove)
+      document.removeEventListener("mouseleave", onMouseLeaveWindow)
+    }
+  }, [activeShrine])
+
+  const handleToggleFullscreen = () => {
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {})
+      } else {
+        document.documentElement.requestFullscreen().catch(() => {})
+      }
+      playZenSound("wood", isDark)
+    } catch {
+      // Fullscreen API unavailable
+    }
+  }
+
+  // Close on ESC key; toggle HUD with H & Fullscreen with F in immersive Home 3D
   useEffect(() => {
     if (!activeShrine) return
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") handleGracefulClose()
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.key === "Escape") {
+        handleGracefulClose()
+        return
+      }
+      if (activeShrine === "hero" && !e.repeat) {
+        const k = e.key.toLowerCase()
+        if (k === "h") {
+          setHudPinned((p) => !p)
+          playZenSound("paper", isDark)
+        } else if (k === "f") {
+          handleToggleFullscreen()
+        }
+      }
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
@@ -183,10 +245,25 @@ export function ShrineChamberModal({
   const accentSoft = isDark ? "rgba(220, 38, 38, 0.16)" : "rgba(178, 58, 46, 0.1)"
   const borderCol = isDark ? "rgba(220, 38, 38, 0.25)" : "rgba(178, 58, 46, 0.22)"
 
+  const showHeader = !isImmersiveHome || hudPinned || edgeTop || headerHovered
+  const showDock = !isImmersiveHome || hudPinned || edgeBottom || dockHovered
+
   const renderChamber = () => {
     switch (activeShrine) {
       case "hero":
-        return <SanctuaryHome3D onWarp={handleWarp} />
+        return (
+          <SanctuaryHome3D
+            onWarp={handleWarp}
+            hudPinned={hudPinned}
+            onToggleHud={() => {
+              setHudPinned((p) => !p)
+              playZenSound("paper", isDark)
+            }}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={handleToggleFullscreen}
+            topChromeVisible={showHeader}
+          />
+        )
       case "about":
         return <AboutChamber />
       case "experience":
@@ -307,12 +384,20 @@ export function ShrineChamberModal({
         />
       </div>
 
-      {/* ── TOP COMPACT CHAMBER HUD ── */}
+      {/* ── TOP COMPACT CHAMBER HUD (floats & auto-hides to top edge in immersive Home 3D) ── */}
       <header
-        className="relative z-20 px-4 sm:px-8 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md"
+        onMouseEnter={() => setHeaderHovered(true)}
+        onMouseLeave={() => setHeaderHovered(false)}
+        className={`px-4 sm:px-8 py-3 border-b flex items-center justify-between gap-3 shrink-0 backdrop-blur-md transition-all duration-300 ${
+          isImmersiveHome ? "absolute top-0 inset-x-0 z-30" : "relative z-20"
+        }`}
         style={{
           borderColor: borderCol,
-          background: isDark ? "rgba(12, 8, 10, 0.72)" : "rgba(251, 245, 234, 0.75)",
+          background: isDark ? "rgba(12, 8, 10, 0.8)" : "rgba(251, 245, 234, 0.84)",
+          transform: showHeader ? "translate3d(0, 0, 0)" : "translate3d(0, -108%, 0)",
+          opacity: showHeader ? 1 : 0,
+          pointerEvents: showHeader ? "auto" : "none",
+          transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -347,6 +432,20 @@ export function ShrineChamberModal({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleFullscreen}
+            className="inline-flex items-center justify-center p-2 rounded-full border backdrop-blur-md transition-transform duration-200 hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+            style={{
+              borderColor: isFullscreen ? accent : borderCol,
+              background: isDark ? "rgba(21, 16, 18, 0.8)" : "rgba(251, 245, 234, 0.85)",
+              color: isFullscreen ? accentText : "var(--text-primary)",
+            }}
+            title={isFullscreen ? "Exit Fullscreen (F)" : "Enter Fullscreen (F)"}
+            aria-label={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+          </button>
           <GraphicsSettingsToggle compact />
           <button
             type="button"
@@ -366,16 +465,18 @@ export function ShrineChamberModal({
         </div>
       </header>
 
-      {/* ── CENTER STAGE: Dedicated Single-Chamber Content ── */}
+      {/* ── CENTER STAGE: Dedicated Single-Chamber Content (Edge-to-Edge in Home 3D!) ── */}
       <div
         ref={contentRef}
-        className={`relative z-10 flex-1 overflow-y-auto emaki-scrollable select-text flex flex-col ${
-          activeShrine === "hero" ? "p-3 sm:p-5" : "px-4 sm:px-8 py-6 sm:py-10"
+        className={`relative z-10 flex-1 select-text flex flex-col ${
+          isImmersiveHome
+            ? "p-0 overflow-hidden"
+            : "overflow-y-auto emaki-scrollable px-4 sm:px-8 py-6 sm:py-10"
         }`}
       >
         <div
           key={activeShrine}
-          className={activeShrine === "hero" ? "w-full h-full flex-1 flex flex-col" : "w-full my-auto"}
+          className={isImmersiveHome ? "w-full h-full flex-1 flex flex-col" : "w-full my-auto"}
           style={{
             transform: doorsOpen ? "scale(1)" : "scale(0.975)",
             opacity: doorsOpen ? 1 : 0.72,
@@ -388,13 +489,22 @@ export function ShrineChamberModal({
         </div>
       </div>
 
-      {/* ── BOTTOM RPG QUICK-SLOT ARTIFACT DOCK ── */}
+      {/* ── BOTTOM RPG QUICK-SLOT ARTIFACT DOCK (floats & auto-hides to bottom edge in Home 3D) ── */}
       <nav
         aria-label="Shrine Quick-Slot Navigation"
-        className="relative z-20 px-3 sm:px-6 pb-3 sm:pb-4 pt-2 flex justify-center shrink-0 pointer-events-none"
+        className={`px-3 sm:px-6 pb-3 sm:pb-4 pt-2 flex justify-center shrink-0 pointer-events-none transition-all duration-300 ${
+          isImmersiveHome ? "absolute bottom-0 inset-x-0 z-30" : "relative z-20"
+        }`}
+        style={{
+          transform: showDock ? "translate3d(0, 0, 0)" : "translate3d(0, 118%, 0)",
+          opacity: showDock ? 1 : 0,
+          transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
       >
         <div
-          className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl border backdrop-blur-xl shadow-2xl overflow-x-auto max-w-full"
+          onMouseEnter={() => setDockHovered(true)}
+          onMouseLeave={() => setDockHovered(false)}
+          className={`${showDock ? "pointer-events-auto" : "pointer-events-none"} flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl border backdrop-blur-xl shadow-2xl overflow-x-auto max-w-full`}
           style={{
             borderColor: borderCol,
             background: isDark ? "rgba(14, 9, 12, 0.88)" : "rgba(253, 246, 236, 0.9)",

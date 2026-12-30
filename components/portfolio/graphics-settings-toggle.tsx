@@ -56,8 +56,8 @@ export function GraphicsSettingsToggle({ compact = false }: { compact?: boolean 
           setOpen((o) => !o)
           playZenSound("wood", isDark)
         }}
-        className={`flex items-center gap-1.5 rounded-full border backdrop-blur-md transition-transform duration-200 hover:scale-105 active:scale-95 shadow-sm cursor-pointer ${
-          compact ? "px-2.5 py-2 text-[10px]" : "p-2 sm:p-2.5 text-xs"
+        className={`flex items-center gap-1.5 rounded-full border backdrop-blur-md transition-transform duration-200 hover:scale-105 active:scale-95 shadow-sm cursor-pointer whitespace-nowrap shrink-0 ${
+          compact ? "px-3 py-2 text-[10px]" : "p-2 sm:p-2.5 text-xs"
         }`}
         style={{
           borderColor: open ? accent : borderCol,
@@ -67,10 +67,10 @@ export function GraphicsSettingsToggle({ compact = false }: { compact?: boolean 
         aria-label="Graphics Quality Settings"
         title={`Graphics: ${config.label}`}
       >
-        <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+        <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
         {compact && (
-          <span className="hidden md:inline font-mono uppercase tracking-wider font-bold">
-            {preset === "auto" ? `AUTO·${autoTier.slice(0, 3)}` : config.tier.slice(0, 3)}
+          <span className="hidden md:inline font-mono uppercase tracking-wider font-bold whitespace-nowrap">
+            {preset === "auto" ? `AUTO·${autoTier === "medium" ? "MED" : autoTier.toUpperCase()}` : config.tier === "medium" ? "MED" : config.tier.toUpperCase()}
           </span>
         )}
       </button>
