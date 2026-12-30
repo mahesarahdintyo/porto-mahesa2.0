@@ -23,7 +23,7 @@ function getAudioContext(): AudioContext | null {
  * using Web Audio API without external audio files.
  */
 export function playZenSound(
-  type: "chime" | "wood" | "water" | "gong" | "paper" | "slash" | "shoji" | "bamboo" | "flame" = "chime",
+  type: "chime" | "wood" | "water" | "gong" | "paper" | "slash" | "shoji" | "bamboo" | "flame" | "matsuri" = "chime",
   isDark = false,
 ) {
   try {
@@ -148,6 +148,42 @@ export function playZenSound(
       gain.connect(ctx.destination)
       osc.start(now)
       osc.stop(now + 0.09)
+      return
+    }
+
+    if (type === "matsuri") {
+      // Celebratory ascending Japanese pentatonic chime arpeggio for Hanami Sakura Matsuri blessing
+      const notes = [587.33, 659.25, 783.99, 880.0, 987.77, 1174.66] // D5 E5 G5 A5 B5 D6
+      notes.forEach((freq, i) => {
+        const start = now + i * 0.085
+        const osc = ctx.createOscillator()
+        const overtone = ctx.createOscillator()
+        const gain = ctx.createGain()
+        const overGain = ctx.createGain()
+
+        osc.type = "sine"
+        osc.frequency.setValueAtTime(freq, start)
+        overtone.type = "triangle"
+        overtone.frequency.setValueAtTime(freq * 2, start)
+
+        gain.gain.setValueAtTime(0.0001, start)
+        gain.gain.linearRampToValueAtTime(0.095, start + 0.015)
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.55)
+
+        overGain.gain.setValueAtTime(0.0001, start)
+        overGain.gain.linearRampToValueAtTime(0.025, start + 0.015)
+        overGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.7)
+
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        overtone.connect(overGain)
+        overGain.connect(ctx.destination)
+
+        osc.start(start)
+        overtone.start(start)
+        osc.stop(start + 1.6)
+        overtone.stop(start + 0.75)
+      })
       return
     }
 

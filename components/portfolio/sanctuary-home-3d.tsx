@@ -13,6 +13,7 @@ import {
   Move,
   Play,
   RotateCcw,
+  Sparkles,
   Square,
   Volume2,
   VolumeX,
@@ -44,6 +45,9 @@ const POSTER_TIMES: Record<"hanami" | "yurei", number> = {
   hanami: 0.15,
   yurei: 2.2,
 }
+
+const OMAMORI_STORAGE_KEY = "hanakage_secret_omamori_v1"
+const MATSURI_BELL_TARGET = 20
 
 interface SubtitleCue {
   start: number
@@ -219,6 +223,11 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [screenRevealed, setScreenRevealed] = useState(false)
   const [screenUnlockedOnce, setScreenUnlockedOnce] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [matsuriActive, setMatsuriActive] = useState(false)
+  const [omamoriUnlocked, setOmamoriUnlocked] = useState(false)
+  const [omamoriUnlockedAt, setOmamoriUnlockedAt] = useState<string | null>(null)
+  const [omamoriModalOpen, setOmamoriModalOpen] = useState(false)
+  const [omamoriJustUnlocked, setOmamoriJustUnlocked] = useState(false)
   const [litLanternCount, setLitLanternCount] = useState(0)
   const [orbAwakened, setOrbAwakened] = useState(false)
   const [cameraMode, setCameraMode] = useState<"sanctuary" | "orb" | "walk">("sanctuary")
@@ -230,15 +239,18 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const startIntroRef = useRef<() => void>(() => {})
   const stopIntroRef = useRef<() => void>(() => {})
   const scoopWaterRef = useRef<(() => void)>(() => {})
+  const triggerMatsuriRef = useRef<(openCard?: boolean) => void>(() => {})
   const onWarpRef = useRef(onWarp)
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const orbAwakenedRef = useRef(false)
   const screenRevealedRef = useRef(false)
   const screenUnlockedOnceRef = useRef(false)
+  const matsuriActiveRef = useRef(false)
   const bellRingsRef = useRef(0)
   const cutsceneActiveRef = useRef(false)
   const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
   const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const omamoriTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Persist last stepped position & look direction across camera switches and theme/graphics rebuilds
   const walkStateRef = useRef({
     x: 0.25,
@@ -264,6 +276,59 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     }
   }, [customVideoUrl])
 
+  // Hydrate persisted Secret Omamori collectible from localStorage
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(OMAMORI_STORAGE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as { unlocked?: boolean; unlockedAt?: string }
+      if (parsed?.unlocked) {
+        setOmamoriUnlocked(true)
+        setOmamoriUnlockedAt(parsed.unlockedAt || null)
+      }
+    } catch {
+      // Ignore storage errors (private browsing, quota, etc.)
+    }
+  }, [])
+
+  // Activate Hanami Sakura Matsuri (sky lanterns + Golden Sakura Orb + persistent Secret Omamori)
+  const activateMatsuri = (openCard = true) => {
+    if (isDark) return
+    matsuriActiveRef.current = true
+    setMatsuriActive(true)
+    const isFreshUnlock = !omamoriUnlocked
+    setOmamoriJustUnlocked(isFreshUnlock)
+    if (isFreshUnlock) {
+      const stamp = new Date().toLocaleDateString("en-US", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+      setOmamoriUnlocked(true)
+      setOmamoriUnlockedAt(stamp)
+      try {
+        window.localStorage.setItem(
+          OMAMORI_STORAGE_KEY,
+          JSON.stringify({ unlocked: true, unlockedAt: stamp })
+        )
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    playZenSound("matsuri", false)
+    if (omamoriTimerRef.current) {
+      clearTimeout(omamoriTimerRef.current)
+      omamoriTimerRef.current = null
+    }
+    if (openCard) {
+      omamoriTimerRef.current = setTimeout(() => {
+        setOmamoriModalOpen(true)
+        omamoriTimerRef.current = null
+      }, 950)
+    }
+  }
+  triggerMatsuriRef.current = activateMatsuri
+
   // Reset to the instant static JPEG poster when switching themes or video source
   useEffect(() => {
     setHasRealVideo(Boolean(activePosterSrc))
@@ -275,6 +340,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       clearTimeout(revealTimerRef.current)
       revealTimerRef.current = null
     }
+    if (omamoriTimerRef.current) {
+      clearTimeout(omamoriTimerRef.current)
+      omamoriTimerRef.current = null
+    }
     setBellRings(0)
     bellRingsRef.current = 0
     setScreenRevealed(false)
@@ -282,6 +351,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setScreenUnlockedOnce(false)
     screenUnlockedOnceRef.current = false
     setShortcutsOpen(false)
+    setMatsuriActive(false)
+    matsuriActiveRef.current = false
+    setOmamoriModalOpen(false)
+    setOmamoriJustUnlocked(false)
     setLitLanternCount(0)
     setOrbAwakened(false)
     orbAwakenedRef.current = false
@@ -1107,16 +1180,17 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     const orbCore = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 24, 24)), orbCoreMat)
     orbGroup.add(orbCore)
 
+    const orbCageMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: isDark ? 0xf87171 : 0xd4a648,
+        wireframe: true,
+        emissive: isDark ? 0x991b1b : 0xb45309,
+        emissiveIntensity: 0.45,
+      })
+    )
     const orbCage = new THREE.Mesh(
       trackGeo(new THREE.OctahedronGeometry(0.36, 0)),
-      trackMat(
-        new THREE.MeshStandardMaterial({
-          color: isDark ? 0xf87171 : 0xd4a648,
-          wireframe: true,
-          emissive: isDark ? 0x991b1b : 0xb45309,
-          emissiveIntensity: 0.45,
-        })
-      )
+      orbCageMat
     )
     orbGroup.add(orbCage)
 
@@ -1127,6 +1201,191 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       1.6
     )
     orbGroup.add(orbLight)
+
+    // ── Tahap 2 (Hanami 20× Bell Gift): Golden Sakura Orb Halo & Floating Sky Lanterns ──
+    const orbBaseCoreCol = new THREE.Color(isDark ? 0xff9b71 : 0xfff3c4)
+    const orbBaseCoreEmissive = new THREE.Color(isDark ? 0xef4444 : 0xf59e0b)
+    const orbBaseCageCol = new THREE.Color(isDark ? 0xf87171 : 0xd4a648)
+    const orbBaseCageEmissive = new THREE.Color(isDark ? 0x991b1b : 0xb45309)
+    const orbBaseLightCol = new THREE.Color(isDark ? 0xff3b30 : 0xffc857)
+    const orbGoldCoreCol = new THREE.Color(0xfffbeb)
+    const orbGoldCoreEmissive = new THREE.Color(0xffb703)
+    const orbGoldCageCol = new THREE.Color(0xfda4af)
+    const orbGoldCageEmissive = new THREE.Color(0xf59e0b)
+    const orbGoldLightCol = new THREE.Color(0xffd166)
+
+    const orbHaloGroup = new THREE.Group()
+    orbHaloGroup.visible = false
+    orbGroup.add(orbHaloGroup)
+
+    const orbHaloRingMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffd166,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const orbHaloOuter = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.47, 0.014, 8, 40)),
+      orbHaloRingMat
+    )
+    orbHaloOuter.rotation.x = Math.PI * 0.42
+    orbHaloGroup.add(orbHaloOuter)
+
+    const orbHaloInner = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.39, 0.01, 8, 36)),
+      orbHaloRingMat
+    )
+    orbHaloInner.rotation.y = Math.PI * 0.35
+    orbHaloInner.rotation.x = Math.PI * 0.18
+    orbHaloGroup.add(orbHaloInner)
+
+    const orbSparkGeo = trackGeo(new THREE.OctahedronGeometry(0.036, 0))
+    const orbSparkMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffccd5,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    )
+    const orbSparkNodes: THREE.Mesh[] = []
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2
+      const sp = new THREE.Mesh(orbSparkGeo, orbSparkMat)
+      sp.position.set(Math.cos(ang) * 0.48, (i % 2 === 0 ? 1 : -1) * 0.08, Math.sin(ang) * 0.48)
+      orbHaloGroup.add(sp)
+      orbSparkNodes.push(sp)
+    }
+
+    // Floating Sakura Matsuri Sky Lanterns (built only in Hanami mode for zero overhead in Yūrei)
+    interface SkyLanternItem {
+      group: THREE.Group
+      baseX: number
+      baseZ: number
+      y: number
+      speed: number
+      swayAmp: number
+      phase: number
+      rotSpeed: number
+    }
+    const matsuriLanternsGroup = new THREE.Group()
+    matsuriLanternsGroup.visible = false
+    scene.add(matsuriLanternsGroup)
+    const skyLanterns: SkyLanternItem[] = []
+    let matsuriBlend = matsuriActiveRef.current && !isDark ? 1 : 0
+    let skyLanternBodyMat: THREE.MeshBasicMaterial | null = null
+    let skyLanternRimMat: THREE.MeshBasicMaterial | null = null
+    let skyLanternFlameMat: THREE.MeshBasicMaterial | null = null
+
+    if (!isDark) {
+      const slCanvas = document.createElement("canvas")
+      slCanvas.width = 128
+      slCanvas.height = 160
+      const slCtx = slCanvas.getContext("2d")!
+      const slGrad = slCtx.createLinearGradient(0, 0, 0, 160)
+      slGrad.addColorStop(0, "#ffe4b5")
+      slGrad.addColorStop(0.45, "#ffc97a")
+      slGrad.addColorStop(0.85, "#ff9e52")
+      slGrad.addColorStop(1, "#ffefcf")
+      slCtx.fillStyle = slGrad
+      slCtx.fillRect(0, 0, 128, 160)
+      // Delicate bamboo ribs
+      slCtx.strokeStyle = "rgba(180,92,42,0.22)"
+      slCtx.lineWidth = 2
+      for (let x = 22; x < 128; x += 28) {
+        slCtx.beginPath()
+        slCtx.moveTo(x, 0)
+        slCtx.lineTo(x, 160)
+        slCtx.stroke()
+      }
+      // Subtle painted sakura petal mark
+      slCtx.fillStyle = "rgba(190,62,74,0.28)"
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2 - Math.PI / 2
+        slCtx.beginPath()
+        slCtx.ellipse(
+          64 + Math.cos(pa) * 12,
+          78 + Math.sin(pa) * 12,
+          8,
+          4.5,
+          pa,
+          0,
+          Math.PI * 2
+        )
+        slCtx.fill()
+      }
+      const slTex = new THREE.CanvasTexture(slCanvas)
+      slTex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(slTex)
+
+      const skyLanternCount = config.particleCount > 100 ? 28 : config.particleCount > 50 ? 18 : 12
+      const slBodyGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.17, 0.44, 8, 1, false))
+      const slRimGeo = trackGeo(new THREE.TorusGeometry(0.175, 0.015, 6, 16))
+      const slFlameGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8))
+
+      skyLanternBodyMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          map: slTex,
+          color: 0xffe8bd,
+          transparent: true,
+          opacity: 0,
+        })
+      )
+      skyLanternRimMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x9c4e24,
+          transparent: true,
+          opacity: 0,
+        })
+      )
+      skyLanternFlameMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xfff8dc,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      )
+
+      for (let i = 0; i < skyLanternCount; i++) {
+        const angle = (i / skyLanternCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25
+        const dist = 5.4 + Math.random() * 12.8
+        const baseX = Math.cos(angle) * dist
+        const baseZ = Math.sin(angle) * dist - 1.2
+        const lGroup = new THREE.Group()
+        const scale = 0.72 + Math.random() * 0.56
+        lGroup.scale.setScalar(scale)
+
+        const body = new THREE.Mesh(slBodyGeo, skyLanternBodyMat)
+        lGroup.add(body)
+        const rim = new THREE.Mesh(slRimGeo, skyLanternRimMat)
+        rim.rotation.x = Math.PI / 2
+        rim.position.y = -0.22
+        lGroup.add(rim)
+        const flame = new THREE.Mesh(slFlameGeo, skyLanternFlameMat)
+        flame.position.y = -0.18
+        lGroup.add(flame)
+
+        const startY = 1.2 + Math.random() * 11.5
+        lGroup.position.set(baseX, startY, baseZ)
+        matsuriLanternsGroup.add(lGroup)
+        skyLanterns.push({
+          group: lGroup,
+          baseX,
+          baseZ,
+          y: startY,
+          speed: 0.42 + Math.random() * 0.42,
+          swayAmp: 0.28 + Math.random() * 0.36,
+          phase: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 0.22,
+        })
+      }
+    }
 
     // ── Step 1: Lightweight Shrine Courtyard Architecture (Shared Materials & InstancedMesh) ──
     const paleStoneMat = trackMat(
@@ -4141,31 +4400,47 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           screenUnlockedOnceRef.current = true
           setScreenRevealed(nextShow)
           setScreenUnlockedOnce(true)
-          playZenSound(isDark ? "gong" : "chime", isDark)
           if (revealTimerRef.current) {
             clearTimeout(revealTimerRef.current)
             revealTimerRef.current = null
           }
-          if (nextShow && isFirstUnlock) {
-            setOrbHint("Sacred Seal unlocked! Playing Sanctuary Intro...")
-            revealTimerRef.current = setTimeout(() => {
-              startIntroRef.current()
-              revealTimerRef.current = null
-            }, 340)
-          } else if (nextShow) {
-            setOrbHint("Video screen revealed · Click screen or right shortcuts to play")
+
+          // Tahap 2: 20× Hanami bell blessing triggers Sakura Matsuri + Golden Sakura Orb + Secret Omamori!
+          if (!isDark && nextTotal === MATSURI_BELL_TARGET) {
+            orbLight.intensity = 18
+            bellRingMat.opacity = 1
+            triggerMatsuriRef.current(true)
+            setOrbHint("🌸 20× Blessing! Sakura Matsuri & Secret Omamori unlocked!")
+            setTimeout(() => setOrbHint(null), 3600)
           } else {
-            stopIntroRef.current()
-            setOrbHint("Video screen sealed away · Ring bell 5× to recall")
+            playZenSound(isDark ? "gong" : "chime", isDark)
+            if (nextShow && isFirstUnlock) {
+              setOrbHint("Sacred Seal unlocked! Playing Sanctuary Intro...")
+              revealTimerRef.current = setTimeout(() => {
+                startIntroRef.current()
+                revealTimerRef.current = null
+              }, 340)
+            } else if (!isDark && !matsuriActiveRef.current && nextTotal === 15) {
+              setOrbHint("🌸 The sakura wind stirs... Ring 5 more times!")
+            } else if (nextShow) {
+              setOrbHint("Video screen revealed · Click screen or right shortcuts to play")
+            } else {
+              stopIntroRef.current()
+              setOrbHint("Video screen sealed away · Ring bell 5× to recall")
+            }
+            setTimeout(() => setOrbHint(null), 2400)
           }
-          setTimeout(() => setOrbHint(null), 2400)
         } else {
           playZenSound(isDark ? "gong" : "chime", isDark)
+          const matsuriHint =
+            !isDark && !matsuriActiveRef.current && nextTotal > 15 && nextTotal < MATSURI_BELL_TARGET
+              ? ` · ${MATSURI_BELL_TARGET - nextTotal} more for Sakura blessing!`
+              : ""
           setOrbHint(
             screenRevealedRef.current
-              ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to hide screen`
+              ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to hide screen${matsuriHint}`
               : screenUnlockedOnceRef.current
-                ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to show screen`
+                ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to show screen${matsuriHint}`
                 : `🔔 ${cycle}/5 · Ring ${5 - cycle} more to reveal intro`
           )
           setTimeout(() => setOrbHint(null), 1600)
@@ -4546,10 +4821,66 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         l.ringMat.opacity = 0.06 + l.litAmount * (isDark ? 0.52 : 0.38)
       }
 
-      // Smooth orb light settle after bell ring
-      const baseInt = orbAwakenedRef.current
-        ? isDark ? 9.5 : 6.0
-        : isDark ? 7.2 : 4.5
+      // Smooth orb light settle after bell ring (+ Golden Sakura Orb transformation in Hanami Matsuri)
+      const targetMatsuri = !isDark && matsuriActiveRef.current ? 1 : 0
+      matsuriBlend += (targetMatsuri - matsuriBlend) * 0.045
+      if (Math.abs(targetMatsuri - matsuriBlend) < 0.004) matsuriBlend = targetMatsuri
+
+      if (!isDark) {
+        orbCoreMat.color.copy(orbBaseCoreCol).lerp(orbGoldCoreCol, matsuriBlend)
+        orbCoreMat.emissive.copy(orbBaseCoreEmissive).lerp(orbGoldCoreEmissive, matsuriBlend)
+        orbCageMat.color.copy(orbBaseCageCol).lerp(orbGoldCageCol, matsuriBlend)
+        orbCageMat.emissive.copy(orbBaseCageEmissive).lerp(orbGoldCageEmissive, matsuriBlend)
+        orbLight.color.copy(orbBaseLightCol).lerp(orbGoldLightCol, matsuriBlend)
+
+        if (matsuriBlend > 0.01) {
+          orbHaloGroup.visible = true
+          orbHaloGroup.scale.setScalar(0.55 + matsuriBlend * 0.45)
+          orbHaloGroup.rotation.y = elapsed * 0.85
+          orbHaloGroup.rotation.z = Math.sin(elapsed * 0.7) * 0.2
+          orbHaloRingMat.opacity = matsuriBlend * (0.68 + Math.sin(elapsed * 3.4) * 0.14)
+          orbSparkMat.opacity = matsuriBlend * (0.82 + Math.sin(elapsed * 4.2) * 0.15)
+          for (let i = 0; i < orbSparkNodes.length; i++) {
+            const ang = (i / orbSparkNodes.length) * Math.PI * 2 + elapsed * 0.65
+            orbSparkNodes[i].position.set(
+              Math.cos(ang) * 0.49,
+              Math.sin(elapsed * 2.4 + i) * 0.11,
+              Math.sin(ang) * 0.49
+            )
+          }
+          orbCoreMat.emissiveIntensity += matsuriBlend * (0.75 + Math.sin(elapsed * 3.2) * 0.12)
+        } else {
+          orbHaloGroup.visible = false
+        }
+
+        // Animate Sakura Matsuri floating sky lanterns gently rising & drifting
+        if (matsuriBlend > 0.01 && skyLanternBodyMat && skyLanternRimMat && skyLanternFlameMat) {
+          matsuriLanternsGroup.visible = true
+          skyLanternBodyMat.opacity = matsuriBlend * 0.92
+          skyLanternRimMat.opacity = matsuriBlend * 0.88
+          skyLanternFlameMat.opacity = matsuriBlend * (0.78 + Math.sin(elapsed * 5.2) * 0.12)
+          const slDt = Math.min(0.05, Math.max(0.008, elapsed - lastElapsed))
+          for (let i = 0; i < skyLanterns.length; i++) {
+            const sl = skyLanterns[i]
+            sl.y += sl.speed * slDt * (0.45 + matsuriBlend * 0.75)
+            if (sl.y > 14.5) sl.y = 0.9
+            sl.group.position.set(
+              sl.baseX + Math.sin(elapsed * 0.55 + sl.phase) * sl.swayAmp,
+              sl.y,
+              sl.baseZ + Math.cos(elapsed * 0.48 + sl.phase) * (sl.swayAmp * 0.8)
+            )
+            sl.group.rotation.y += sl.rotSpeed * slDt
+          }
+        } else {
+          matsuriLanternsGroup.visible = false
+        }
+      }
+
+      const baseInt =
+        (orbAwakenedRef.current
+          ? isDark ? 9.5 : 6.0
+          : isDark ? 7.2 : 4.5) +
+        matsuriBlend * 2.6
       orbLight.intensity += (baseInt - orbLight.intensity) * 0.06
 
       // Bell pendulum physics (swings front-to-back so it never clips the Torii pillar or screen)
@@ -4872,6 +5203,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         clearTimeout(revealTimerRef.current)
         revealTimerRef.current = null
       }
+      if (omamoriTimerRef.current) {
+        clearTimeout(omamoriTimerRef.current)
+        omamoriTimerRef.current = null
+      }
       renderer.domElement.removeEventListener("pointerdown", onPointerDown)
       window.removeEventListener("pointermove", onPointerMove)
       window.removeEventListener("pointerup", onPointerUp)
@@ -5097,19 +5432,51 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         <span
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono backdrop-blur-md transition-all"
           style={{
-            borderColor: bellRings > 0 && bellRings % 5 === 0 ? accent : borderCol,
+            borderColor:
+              !isDark && matsuriActive
+                ? "#d97706"
+                : bellRings > 0 && bellRings % 5 === 0
+                  ? accent
+                  : borderCol,
             background:
-              bellRings > 0 && bellRings % 5 === 0
-                ? accentSoft
-                : isDark
-                  ? "rgba(18,10,12,0.75)"
-                  : "rgba(255,250,242,0.82)",
-            color: accentText,
+              !isDark && matsuriActive
+                ? "rgba(254, 243, 199, 0.9)"
+                : bellRings > 0 && bellRings % 5 === 0
+                  ? accentSoft
+                  : isDark
+                    ? "rgba(18,10,12,0.75)"
+                    : "rgba(255,250,242,0.82)",
+            color: !isDark && matsuriActive ? "#92400e" : accentText,
+            boxShadow: !isDark && matsuriActive ? "0 0 14px rgba(245,158,11,0.35)" : "none",
           }}
           title="Ring the Suzu bell on the Torii gate 5× to reveal or hide the video screen"
         >
           🔔 {screenUnlockedOnce ? `×${bellRings}` : `${bellRings % 5}/5`}
         </span>
+
+        {!isDark && omamoriUnlocked && (
+          <button
+            type="button"
+            onClick={() => {
+              setOmamoriJustUnlocked(false)
+              setOmamoriModalOpen(true)
+              playZenSound("paper", false)
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono font-bold backdrop-blur-md transition-transform hover:scale-105 cursor-pointer"
+            style={{
+              borderColor: "#d97706",
+              background: matsuriActive
+                ? "linear-gradient(135deg, rgba(254,243,199,0.95), rgba(254,226,226,0.92))"
+                : "rgba(255,248,232,0.9)",
+              color: "#92400e",
+              boxShadow: "0 0 14px rgba(245,158,11,0.28)",
+            }}
+            title="Open your collected Secret Sakura Omamori"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>桜守</span>
+          </button>
+        )}
 
         {config.useWebGL && !webglError && (
           <div
@@ -5408,6 +5775,155 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               <Film className="w-3 h-3 shrink-0" />
               <span>{customVideoUrl ? "Change Video" : "Preview Video"}</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Secret Omamori Collectible Card Modal (Hanami 20× Bell Blessing) ── */}
+      {!isDark && omamoriModalOpen && (
+        <div
+          className="absolute inset-0 z-30 flex items-center justify-center p-4 backdrop-blur-sm"
+          style={{ background: "rgba(58, 36, 24, 0.34)" }}
+          onClick={() => setOmamoriModalOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-xs rounded-[28px] border-2 p-5 text-center shadow-2xl overflow-hidden"
+            style={{
+              borderColor: "#d4a648",
+              background: "linear-gradient(165deg, #fffaf0 0%, #fdecd7 55%, #fbe3e8 100%)",
+              color: "#3b231d",
+              boxShadow: "0 24px 60px rgba(146, 64, 14, 0.28), inset 0 0 0 1px rgba(255,255,255,0.8)",
+              animation: "hanakage-chamber-enter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Top close */}
+            <button
+              type="button"
+              onClick={() => setOmamoriModalOpen(false)}
+              className="absolute top-3.5 right-3.5 p-1 rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+              aria-label="Close Secret Omamori"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Knotted vermilion Omamori amulet graphic */}
+            <div className="mx-auto mb-3 flex flex-col items-center">
+              <div
+                className="w-8 h-3 rounded-full border-2 mb-[-2px]"
+                style={{ borderColor: "#b23a2e" }}
+              />
+              <div
+                className="w-2.5 h-2.5 rounded-full z-10 mb-[-4px]"
+                style={{ background: "#b23a2e" }}
+              />
+              <div
+                className="w-20 h-24 rounded-t-2xl rounded-b-lg border-2 flex flex-col items-center justify-center shadow-lg relative"
+                style={{
+                  borderColor: "#d4a648",
+                  background: "linear-gradient(180deg, #b23a2e 0%, #8e2b20 100%)",
+                  boxShadow: "0 10px 22px rgba(178,58,46,0.34)",
+                }}
+              >
+                <div
+                  className="absolute inset-1.5 rounded-t-xl rounded-b-md border"
+                  style={{ borderColor: "rgba(252,211,77,0.6)" }}
+                />
+                <span
+                  className="text-3xl font-serif font-bold tracking-widest leading-none"
+                  style={{ color: "#fef3c7", textShadow: "0 2px 8px rgba(0,0,0,0.35)" }}
+                >
+                  桜守
+                </span>
+                <span
+                  className="text-[8px] font-mono uppercase tracking-[0.2em] mt-1"
+                  style={{ color: "#fde68a" }}
+                >
+                  Sakura Charm
+                </span>
+              </div>
+            </div>
+
+            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-widest mb-2"
+              style={{
+                background: "rgba(217, 119, 6, 0.14)",
+                color: "#92400e",
+                border: "1px solid rgba(217,119,6,0.3)",
+              }}
+            >
+              <Sparkles className="w-2.5 h-2.5" />
+              <span>{omamoriJustUnlocked ? "Secret Discovered!" : "Collected Charm"}</span>
+            </div>
+
+            <h3 className="text-lg font-serif font-bold tracking-tight" style={{ color: "#7c2d12" }}>
+              Hanami Matsuri Omamori
+            </h3>
+
+            <p className="mt-2 text-xs leading-relaxed" style={{ color: "#5c3b31" }}>
+              “You rang the shrine bell 20 times and woke the sky lanterns! Thank you for staying curious and exploring every corner of my sanctuary.”
+            </p>
+            <p className="mt-1.5 text-[11px] font-serif italic" style={{ color: "#92400e" }}>
+              — Mahesa Rahdintyo
+            </p>
+
+            {omamoriUnlockedAt && (
+              <p className="mt-2 text-[9px] font-mono uppercase tracking-wider opacity-65">
+                Blessed on {omamoriUnlockedAt}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-col gap-2">
+              {!matsuriActive ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    activateMatsuri(false)
+                    setOmamoriModalOpen(false)
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider cursor-pointer transition-transform hover:scale-[1.02]"
+                  style={{
+                    background: "linear-gradient(135deg, #b23a2e, #d97706)",
+                    color: "#fffbeb",
+                    boxShadow: "0 8px 20px rgba(178,58,46,0.28)",
+                  }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Release Sky Lanterns</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOmamoriModalOpen(false)
+                    playZenSound("chime", false)
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider cursor-pointer transition-transform hover:scale-[1.02]"
+                  style={{
+                    background: "linear-gradient(135deg, #b23a2e, #d97706)",
+                    color: "#fffbeb",
+                    boxShadow: "0 8px 20px rgba(178,58,46,0.28)",
+                  }}
+                >
+                  <span>Enjoy the Festival</span>
+                </button>
+              )}
+
+              {matsuriActive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    matsuriActiveRef.current = false
+                    setMatsuriActive(false)
+                    setOmamoriModalOpen(false)
+                    playZenSound("wood", false)
+                  }}
+                  className="text-[10px] font-mono underline underline-offset-4 opacity-70 hover:opacity-100 cursor-pointer"
+                  style={{ color: "#7c2d12" }}
+                >
+                  Return to calm daytime sky
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
