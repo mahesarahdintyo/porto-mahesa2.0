@@ -34,9 +34,11 @@ export function playZenSound(
     | "bamboo"
     | "flame"
     | "matsuri"
+    | "blackout"
     | "jumpscare"
     | "oniWarn" = "chime",
   isDark = false,
+  pitchScale = 1,
 ) {
   try {
     const ctx = getAudioContext()
@@ -163,62 +165,149 @@ export function playZenSound(
       return
     }
 
+    if (type === "blackout") {
+      // Sudden shrine power-down drop + eerie heartbeat lub-dub + dread riser right before impact
+      const drop = ctx.createOscillator()
+      const dropGain = ctx.createGain()
+      drop.type = "sine"
+      drop.frequency.setValueAtTime(175, now)
+      drop.frequency.exponentialRampToValueAtTime(28, now + 0.34)
+      dropGain.gain.setValueAtTime(0.24, now)
+      dropGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38)
+      drop.connect(dropGain)
+      dropGain.connect(ctx.destination)
+      drop.start(now)
+      drop.stop(now + 0.4)
+
+      // Heartbeat lub-dub pulses
+      const beat = (offset: number, freq: number, vol: number) => {
+        const hb = ctx.createOscillator()
+        const hbg = ctx.createGain()
+        hb.type = "sine"
+        hb.frequency.setValueAtTime(freq, now + offset)
+        hb.frequency.exponentialRampToValueAtTime(32, now + offset + 0.14)
+        hbg.gain.setValueAtTime(0.0001, now + offset)
+        hbg.gain.linearRampToValueAtTime(vol, now + offset + 0.015)
+        hbg.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.18)
+        hb.connect(hbg)
+        hbg.connect(ctx.destination)
+        hb.start(now + offset)
+        hb.stop(now + offset + 0.2)
+      }
+      beat(0.18, 72, 0.28)
+      beat(0.32, 58, 0.19)
+      beat(0.62, 78, 0.32)
+      beat(0.76, 62, 0.22)
+
+      // Rising dissonant breath/drone leading straight into the jumpscare frame
+      const riser = ctx.createOscillator()
+      const rFilter = ctx.createBiquadFilter()
+      const rGain = ctx.createGain()
+      riser.type = "sawtooth"
+      riser.frequency.setValueAtTime(64, now + 0.12)
+      riser.frequency.exponentialRampToValueAtTime(240, now + 0.94)
+      rFilter.type = "bandpass"
+      rFilter.frequency.setValueAtTime(220, now + 0.12)
+      rFilter.frequency.exponentialRampToValueAtTime(1650, now + 0.94)
+      rFilter.Q.value = 3.5
+      rGain.gain.setValueAtTime(0.0001, now + 0.12)
+      rGain.gain.linearRampToValueAtTime(0.075, now + 0.9)
+      rGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.96)
+      riser.connect(rFilter)
+      rFilter.connect(rGain)
+      rGain.connect(ctx.destination)
+      riser.start(now + 0.12)
+      riser.stop(now + 0.98)
+      return
+    }
+
     if (type === "jumpscare") {
-      // Yūrei Guardian Oni awakening stinger: sub-bass slam + bowed tritone scrape + filtered shriek
+      // Visceral multi-layered horror stinger: waveshaper distortion + sub slam + shriek + static tear + hanging gong tail
+      const shaper = ctx.createWaveShaper()
+      const curve = new Float32Array(256)
+      for (let i = 0; i < 256; i++) {
+        const x = (i * 2) / 256 - 1
+        curve[i] = Math.tanh(x * 6.5)
+      }
+      shaper.curve = curve
+      const master = ctx.createGain()
+      master.gain.setValueAtTime(0.85, now)
+      master.connect(ctx.destination)
+      shaper.connect(master)
+
+      // 1. Massive sub-bass impact slam
       const sub = ctx.createOscillator()
       const subGain = ctx.createGain()
       sub.type = "sine"
-      sub.frequency.setValueAtTime(105, now)
-      sub.frequency.exponentialRampToValueAtTime(24, now + 0.95)
-      subGain.gain.setValueAtTime(0.36, now)
-      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15)
+      sub.frequency.setValueAtTime(132, now)
+      sub.frequency.exponentialRampToValueAtTime(22, now + 1.05)
+      subGain.gain.setValueAtTime(0.42, now)
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.25)
       sub.connect(subGain)
-      subGain.connect(ctx.destination)
+      subGain.connect(master)
       sub.start(now)
-      sub.stop(now + 1.2)
+      sub.stop(now + 1.3)
 
-      // Dissonant metallic tritone scrape
-      ;[146.83, 207.65, 622.25].forEach((freq, i) => {
+      // 2. Layered screeching Oni/Yūrei metallic shriek through resonant bandpass
+      ;[155.56, 220.0, 587.33, 932.33, 1318.5].forEach((freq, i) => {
         const osc = ctx.createOscillator()
         const filter = ctx.createBiquadFilter()
         const g = ctx.createGain()
-        osc.type = i === 2 ? "sawtooth" : "triangle"
-        osc.frequency.setValueAtTime(freq * 1.18, now)
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.85)
+        osc.type = i >= 2 ? "sawtooth" : "square"
+        osc.frequency.setValueAtTime(freq * (i >= 2 ? 1.38 : 1.12), now)
+        osc.frequency.exponentialRampToValueAtTime(freq * (i === 3 ? 1.75 : 0.62), now + 0.38)
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.42, now + 1.15)
         filter.type = "bandpass"
-        filter.frequency.setValueAtTime(900 + i * 450, now)
-        filter.frequency.exponentialRampToValueAtTime(280, now + 0.9)
-        filter.Q.value = 3.2
+        filter.frequency.setValueAtTime(i >= 2 ? 2200 : 680, now)
+        filter.frequency.exponentialRampToValueAtTime(i >= 2 ? 980 : 210, now + 1.05)
+        filter.Q.value = i >= 2 ? 4.2 : 2.1
         g.gain.setValueAtTime(0.0001, now)
-        g.gain.linearRampToValueAtTime(i === 2 ? 0.08 : 0.14, now + 0.025)
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.05)
+        g.gain.linearRampToValueAtTime(i >= 2 ? 0.085 : 0.11, now + 0.015)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.18)
         osc.connect(filter)
         filter.connect(g)
-        g.connect(ctx.destination)
+        g.connect(shaper)
         osc.start(now)
-        osc.stop(now + 1.1)
+        osc.stop(now + 1.22)
       })
 
-      // Short crimson static burst
-      const bufSize = Math.floor(ctx.sampleRate * 0.35)
+      // 3. Harsh VHS static tear burst
+      const bufSize = Math.floor(ctx.sampleRate * 0.58)
       const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate)
       const data = noiseBuf.getChannelData(0)
       for (let i = 0; i < bufSize; i++) {
-        data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize)
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufSize, 0.7)
       }
       const noise = ctx.createBufferSource()
       noise.buffer = noiseBuf
       const nFilter = ctx.createBiquadFilter()
       nFilter.type = "bandpass"
-      nFilter.frequency.setValueAtTime(1400, now)
-      nFilter.Q.value = 1.4
+      nFilter.frequency.setValueAtTime(1850, now)
+      nFilter.frequency.exponentialRampToValueAtTime(620, now + 0.55)
+      nFilter.Q.value = 1.1
       const nGain = ctx.createGain()
-      nGain.gain.setValueAtTime(0.14, now)
-      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34)
+      nGain.gain.setValueAtTime(0.22, now)
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56)
       noise.connect(nFilter)
       nFilter.connect(nGain)
-      nGain.connect(ctx.destination)
+      nGain.connect(shaper)
       noise.start(now)
+
+      // 4. Hanging ominous cursed temple gong tail
+      ;[73.42, 103.83, 196.0].forEach((gf, idx) => {
+        const gOsc = ctx.createOscillator()
+        const gGain = ctx.createGain()
+        gOsc.type = idx === 0 ? "sine" : "triangle"
+        gOsc.frequency.setValueAtTime(gf, now + 0.18)
+        gOsc.frequency.exponentialRampToValueAtTime(gf * 0.94, now + 2.2)
+        gGain.gain.setValueAtTime(0.0001, now + 0.18)
+        gGain.gain.linearRampToValueAtTime(0.11 / (idx + 1), now + 0.28)
+        gGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.3)
+        gOsc.connect(gGain)
+        gGain.connect(master)
+        gOsc.start(now + 0.18)
+        gOsc.stop(now + 2.35)
+      })
       return
     }
 
@@ -308,18 +397,22 @@ export function playZenSound(
       return
     }
 
-    // Default: Rin bell / wind chime
-    const baseFreq = isDark ? 293.66 : 587.33
-    const freqs = [baseFreq, baseFreq * 1.5, baseFreq * 2.02]
+    // Default: Rin bell / wind chime (supports eerie pitchScale detune for tension build-up)
+    const baseFreq = (isDark ? 293.66 : 587.33) * pitchScale
+    const detuneSpread = pitchScale < 0.97 ? 2.13 : 2.02
+    const freqs = [baseFreq, baseFreq * (pitchScale < 0.97 ? 1.414 : 1.5), baseFreq * detuneSpread]
 
     freqs.forEach((f, i) => {
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
 
-      osc.type = "sine"
+      osc.type = pitchScale < 0.9 && i === 1 ? "triangle" : "sine"
       osc.frequency.setValueAtTime(f, now)
+      if (pitchScale < 0.97) {
+        osc.frequency.exponentialRampToValueAtTime(f * 0.92, now + 1.4)
+      }
 
-      const initialVolume = (0.05 / (i + 1)) * (isDark ? 0.8 : 1)
+      const initialVolume = (0.05 / (i + 1)) * (isDark ? (pitchScale < 0.95 ? 1.15 : 0.8) : 1)
       gain.gain.setValueAtTime(initialVolume, now)
       gain.gain.exponentialRampToValueAtTime(0.0001, now + (isDark ? 1.6 : 1.2) + i * 0.2)
 

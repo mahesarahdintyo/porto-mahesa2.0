@@ -229,7 +229,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [matsuriCineCaption, setMatsuriCineCaption] = useState<string | null>(null)
   const [matsuriFlash, setMatsuriFlash] = useState(false)
   const [oniActive, setOniActive] = useState(false)
-  const [oniJumpscare, setOniJumpscare] = useState(false)
+  const [oniScarePhase, setOniScarePhase] = useState<"idle" | "blackout" | "impact" | "fade">("idle")
   const [oniWarnFlash, setOniWarnFlash] = useState(false)
   const [omamoriUnlocked, setOmamoriUnlocked] = useState(false)
   const [omamoriUnlockedAt, setOmamoriUnlockedAt] = useState<string | null>(null)
@@ -266,6 +266,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const omamoriTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const matsuriFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const oniJumpscareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const oniPhase2TimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const oniPhase3TimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const oniWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Persist last stepped position & look direction across camera switches and theme/graphics rebuilds
   const walkStateRef = useRef({
@@ -368,6 +370,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       clearTimeout(oniJumpscareTimerRef.current)
       oniJumpscareTimerRef.current = null
     }
+    if (oniPhase2TimerRef.current) {
+      clearTimeout(oniPhase2TimerRef.current)
+      oniPhase2TimerRef.current = null
+    }
+    if (oniPhase3TimerRef.current) {
+      clearTimeout(oniPhase3TimerRef.current)
+      oniPhase3TimerRef.current = null
+    }
     if (oniWarnTimerRef.current) {
       clearTimeout(oniWarnTimerRef.current)
       oniWarnTimerRef.current = null
@@ -387,7 +397,7 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     setMatsuriFlash(false)
     setOniActive(false)
     oniActiveRef.current = false
-    setOniJumpscare(false)
+    setOniScarePhase("idle")
     setOniWarnFlash(false)
     setOmamoriModalOpen(false)
     setOmamoriJustUnlocked(false)
@@ -1597,19 +1607,34 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       head.position.set(0, 2.46, 0)
       oniBodyPivot.add(head)
 
+      const maskPlaneMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          map: maskTex,
+          transparent: true,
+          alphaTest: 0.12,
+          side: THREE.DoubleSide,
+        })
+      )
       const maskPlane = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(0.56, 0.68)),
-        trackMat(
-          new THREE.MeshBasicMaterial({
-            map: maskTex,
-            transparent: true,
-            alphaTest: 0.2,
-            side: THREE.DoubleSide,
-          })
-        )
+        trackGeo(new THREE.PlaneGeometry(0.68, 0.78)),
+        maskPlaneMat
       )
       maskPlane.position.set(0, 2.44, 0.31)
       oniBodyPivot.add(maskPlane)
+
+      // Preload dedicated high-contrast horror Oni illustration for both instant jumpscare & 3D Oni face!
+      const oniPreloadImg = new window.Image()
+      oniPreloadImg.src = "/images/gate/oni-jumpscare.jpg"
+      const oniTexLoader = new THREE.TextureLoader()
+      oniTexLoader.load("/images/gate/oni-jumpscare.jpg", (loaded) => {
+        loaded.colorSpace = THREE.SRGBColorSpace
+        disposables.push(loaded)
+        maskPlaneMat.map = loaded
+        maskPlaneMat.alphaTest = 0
+        maskPlaneMat.blending = THREE.AdditiveBlending
+        maskPlaneMat.opacity = 0.96
+        maskPlaneMat.needsUpdate = true
+      })
 
       const eyeGeo = trackGeo(new THREE.SphereGeometry(0.052, 8, 8))
       oniLeftEyeMat = trackMat(
@@ -4753,28 +4778,50 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       if (matsuriCineAge >= 0) finishMatsuriCine()
     }
 
-    // Tahap 3: Awaken Yūrei jumpscare + summon patrolling Guardian Oni around the Suzu bell
+    // Tahap 3: Blackout -> Heartbeat silence -> Violent close-up Oni jumpscare -> Glitch fade into patrolling Oni
     triggerOniAwakenRef.current = () => {
       if (!isDark) return
       stopIntroRef.current()
       setCodexOpen(false)
       setShortcutsOpen(false)
-      oniActiveRef.current = true
-      setOniActive(true)
-      oniPatrolAngle = -0.35 // Appears right by the bell perimeter!
-      oniPauseTimer = 1.6
-      oniAggroAge = 0
-      oniShakeAge = 0
-      oniShakePower = 0.32
-      playZenSound("jumpscare", true)
-      setOniJumpscare(true)
+      setOrbHint(null)
       if (oniJumpscareTimerRef.current) clearTimeout(oniJumpscareTimerRef.current)
+      if (oniPhase2TimerRef.current) clearTimeout(oniPhase2TimerRef.current)
+      if (oniPhase3TimerRef.current) clearTimeout(oniPhase3TimerRef.current)
+
+      // Phase 1: Instant blackout + power-down + heartbeat silence (~920ms)
+      setOniScarePhase("blackout")
+      playZenSound("blackout", true)
+      oniShakeAge = 0
+      oniShakePower = 0.08
+
+      // Phase 2: Sudden full-screen horror close-up lunge + shriek + violent camera shake (~980ms)
       oniJumpscareTimerRef.current = setTimeout(() => {
-        setOniJumpscare(false)
+        oniActiveRef.current = true
+        setOniActive(true)
+        oniPatrolAngle = -0.35 // Spawns right near the bell watching the player!
+        oniPauseTimer = 2.0
+        oniAggroAge = 0
+        oniShakeAge = 0
+        oniShakePower = 0.56
+        setOniScarePhase("impact")
+        playZenSound("jumpscare", true)
         oniJumpscareTimerRef.current = null
-      }, 1150)
-      setOrbHint("鬼 You woke the Guardian Oni! Ring the bell when it walks away, light 6/6 lanterns, or click 鎮 Calm Oni.")
-      setTimeout(() => setOrbHint(null), 4500)
+      }, 920)
+
+      // Phase 3: Quick VHS static fade back into the crimson shrine with the Oni staring at you
+      oniPhase2TimerRef.current = setTimeout(() => {
+        setOniScarePhase("fade")
+        oniPhase2TimerRef.current = null
+      }, 1900)
+
+      // Phase 4: Back to gameplay — no calm spoiler toast, player feels the guardian stalking the shrine
+      oniPhase3TimerRef.current = setTimeout(() => {
+        setOniScarePhase("idle")
+        setOrbHint("鬼 The bell guardian is awake. Tread carefully…")
+        setTimeout(() => setOrbHint(null), 3600)
+        oniPhase3TimerRef.current = null
+      }, 2350)
     }
 
     calmOniRef.current = (reason?: string) => {
@@ -4824,13 +4871,24 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         bellRingsRef.current = nextTotal
         setBellRings(nextTotal)
 
+        // Subtle dread tension build-up in Yūrei rings 15–19 (NO spoiler text — bell drops lower & shrine dims!)
+        const yureiTension =
+          isDark && !oniActiveRef.current && nextTotal >= 15 && nextTotal < ONI_BELL_TARGET
+            ? (nextTotal - 14) / 5
+            : 0
+        const bellPitch = yureiTension > 0 ? 1 - yureiTension * 0.28 : 1
+        if (yureiTension > 0) {
+          oniShakeAge = 0
+          oniShakePower = 0.04 + yureiTension * 0.08
+        }
+
         const cycle = nextTotal % 5
         bellVel = (Math.random() > 0.5 ? 1 : -1) * (cycle === 0 ? 0.34 : 0.24)
         bellPulseAge = 0
         bellPulseRing.visible = true
         bellPulseRing.scale.setScalar(1)
         bellRingMat.opacity = cycle === 0 ? 0.95 : 0.65
-        orbLight.intensity = isDark ? 16 : 10
+        orbLight.intensity = isDark ? (yureiTension > 0 ? 4.5 : 16) : 10
 
         if (cycle === 0) {
           const isFirstUnlock = !screenUnlockedOnceRef.current
@@ -4848,10 +4906,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           if (!isDark && nextTotal === MATSURI_BELL_TARGET) {
             startMatsuriCineRef.current()
           } else if (isDark && nextTotal === ONI_BELL_TARGET) {
-            // Tahap 3: 20× Yūrei bell spam triggers jumpscare + patrolling Guardian Oni!
+            // Tahap 3: 20× Yūrei bell triggers blackout -> heartbeat -> horror close-up jumpscare -> Guardian Oni!
             triggerOniAwakenRef.current()
           } else {
-            playZenSound(isDark ? "gong" : "chime", isDark)
+            playZenSound(isDark ? "gong" : "chime", isDark, bellPitch)
             if (nextShow && isFirstUnlock) {
               setOrbHint("Sacred Seal unlocked! Playing Sanctuary Intro...")
               revealTimerRef.current = setTimeout(() => {
@@ -4860,8 +4918,6 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               }, 340)
             } else if (!isDark && !matsuriActiveRef.current && nextTotal === 15) {
               setOrbHint("🌸 The sakura wind stirs... Ring 5 more times!")
-            } else if (isDark && !oniActiveRef.current && nextTotal === 15) {
-              setOrbHint("鬼 Something cold stirs in the mist... Ring 5 more times.")
             } else if (nextShow) {
               setOrbHint("Video screen revealed · Click screen or right shortcuts to play")
             } else {
@@ -4871,21 +4927,21 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             setTimeout(() => setOrbHint(null), 2400)
           }
         } else {
-          playZenSound(isDark ? "gong" : "chime", isDark)
+          playZenSound(isDark ? "gong" : "chime", isDark, bellPitch)
           const matsuriHint =
             !isDark && !matsuriActiveRef.current && nextTotal > 15 && nextTotal < MATSURI_BELL_TARGET
               ? ` · ${MATSURI_BELL_TARGET - nextTotal} more for Sakura blessing!`
-              : isDark && !oniActiveRef.current && nextTotal > 15 && nextTotal < ONI_BELL_TARGET
-                ? ` · ${ONI_BELL_TARGET - nextTotal} more…`
-                : ""
+              : ""
           setOrbHint(
-            screenRevealedRef.current
-              ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to hide screen${matsuriHint}`
-              : screenUnlockedOnceRef.current
-                ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to show screen${matsuriHint}`
-                : `🔔 ${cycle}/5 · Ring ${5 - cycle} more to reveal intro`
+            yureiTension > 0
+              ? null
+              : screenRevealedRef.current
+                ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to hide screen${matsuriHint}`
+                : screenUnlockedOnceRef.current
+                  ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to show screen${matsuriHint}`
+                  : `🔔 ${cycle}/5 · Ring ${5 - cycle} more to reveal intro`
           )
-          setTimeout(() => setOrbHint(null), 1600)
+          if (yureiTension === 0) setTimeout(() => setOrbHint(null), 1600)
         }
         return
       }
@@ -5642,8 +5698,16 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         camera.lookAt(camTarget)
       }
 
-      // ── Tahap 3: Yūrei Guardian Oni Patrol, Stride, Aggro Gaze & Camera Shake ──
+      // ── Tahap 3: Yūrei Guardian Oni Patrol, Stride, Aggro Gaze & Subtle Tension Dimming ──
       if (isDark) {
+        // Subtle unannounced lighting drop during rings 15–19 (psychological dread!)
+        const dreadRatio =
+          !oniActiveRef.current && bellRingsRef.current >= 15 && bellRingsRef.current < ONI_BELL_TARGET
+            ? (bellRingsRef.current - 14) / 5
+            : 0
+        const targetExposure = 1.4 - dreadRatio * 0.52
+        renderer.toneMappingExposure += (targetExposure - renderer.toneMappingExposure) * 0.06
+
         if (oniShakeAge < 1.05) {
           oniShakeAge += dt
           const decay = Math.max(0, 1 - oniShakeAge / 1.05)
@@ -5828,6 +5892,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       if (oniJumpscareTimerRef.current) {
         clearTimeout(oniJumpscareTimerRef.current)
         oniJumpscareTimerRef.current = null
+      }
+      if (oniPhase2TimerRef.current) {
+        clearTimeout(oniPhase2TimerRef.current)
+        oniPhase2TimerRef.current = null
+      }
+      if (oniPhase3TimerRef.current) {
+        clearTimeout(oniPhase3TimerRef.current)
+        oniPhase3TimerRef.current = null
       }
       if (oniWarnTimerRef.current) {
         clearTimeout(oniWarnTimerRef.current)
@@ -6588,42 +6660,107 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         </div>
       )}
 
-      {/* ── Tahap 3: Yūrei 20× Jumpscare Flash (Shiro Oni Mask + Crimson Glitch) & Warning Vignette ── */}
-      {isDark && oniJumpscare && (
+      {/* ── Tahap 3: Yūrei 20× Jumpscare (Blackout -> Heartbeat -> Full-Screen Horror Face Lunge + RGB Glitch) ── */}
+      {isDark && oniScarePhase !== "idle" && (
         <div
-          className="absolute inset-0 z-40 flex flex-col items-center justify-center pointer-events-none overflow-hidden"
+          className="absolute inset-0 z-40 flex items-center justify-center pointer-events-none overflow-hidden"
           style={{
-            background:
-              "radial-gradient(circle, rgba(153,27,27,0.72) 0%, rgba(16,4,8,0.96) 72%)",
-            animation: "hanakage-chamber-enter 0.08s ease-out both",
+            background: oniScarePhase === "blackout" ? "#000000" : "#070104",
+            opacity: oniScarePhase === "fade" ? 0 : 1,
+            transition: oniScarePhase === "fade" ? "opacity 0.42s ease-out" : "none",
           }}
         >
-          <img
-            src="/images/gate/shiro-oni-gate.png"
-            alt="Guardian Oni"
-            className="w-[min(78vw,460px)] h-auto object-contain select-none"
-            style={{
-              filter:
-                "contrast(1.38) brightness(1.08) drop-shadow(0 0 42px rgba(239,68,68,0.9)) drop-shadow(8px 0 0 rgba(220,38,38,0.65)) drop-shadow(-6px 0 0 rgba(56,189,248,0.35))",
-              transform: "scale(1.14)",
-              transition: "transform 0.9s cubic-bezier(0.16, 1, 0.3, 1)",
-            }}
-          />
-          <p
-            className="mt-2 px-4 py-1.5 rounded-full border text-xs sm:text-sm font-mono font-bold uppercase tracking-[0.28em]"
-            style={{
-              borderColor: "rgba(248,113,113,0.7)",
-              background: "rgba(18,4,8,0.88)",
-              color: "#fecaca",
-              textShadow: "0 0 18px rgba(239,68,68,0.95)",
-            }}
-          >
-            鬼 · You Woke the Guardian
-          </p>
+          {(oniScarePhase === "impact" || oniScarePhase === "fade") && (
+            <>
+              {/* Subtle crimson background strobe vignette */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(185,28,28,0.52) 0%, rgba(12,0,4,0.92) 62%, #000000 100%)",
+                }}
+              />
+
+              {/* Red chromatic ghost layer */}
+              <img
+                src="/images/gate/oni-jumpscare.jpg"
+                alt=""
+                aria-hidden="true"
+                className="absolute w-full h-full object-cover select-none mix-blend-screen"
+                style={{
+                  filter: "grayscale(1) sepia(1) hue-rotate(-52deg) saturate(6) contrast(1.8)",
+                  animation: "hanakage-oni-rgb-red 0.14s steps(2, end) infinite",
+                }}
+              />
+
+              {/* Cyan chromatic ghost layer */}
+              <img
+                src="/images/gate/oni-jumpscare.jpg"
+                alt=""
+                aria-hidden="true"
+                className="absolute w-full h-full object-cover select-none mix-blend-screen"
+                style={{
+                  filter: "grayscale(1) sepia(1) hue-rotate(140deg) saturate(4) contrast(1.8)",
+                  animation: "hanakage-oni-rgb-cyan 0.17s steps(2, end) infinite",
+                }}
+              />
+
+              {/* Main terrifying close-up Shiro Oni horror face lunging at viewer */}
+              <img
+                src="/images/gate/oni-jumpscare.jpg"
+                alt="Cursed Oni"
+                className="relative w-full h-full max-w-[92vh] object-contain select-none"
+                style={{
+                  animation: "hanakage-oni-lunge 0.96s cubic-bezier(0.18, 0.9, 0.25, 1) forwards",
+                }}
+              />
+
+              {/* Horizontal VHS scanlines / tear bar */}
+              <div
+                className="absolute inset-0 opacity-30"
+                style={{
+                  backgroundImage:
+                    "repeating-linear-gradient(0deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 4px)",
+                }}
+              />
+
+              {/* Flickering cursed kanji hallucinations */}
+              <span
+                className="absolute top-6 left-8 text-5xl sm:text-7xl font-serif font-bold select-none"
+                style={{
+                  color: "rgba(239,68,68,0.85)",
+                  textShadow: "0 0 28px rgba(239,68,68,0.95)",
+                  animation: "hanakage-oni-kanji-flicker 0.18s steps(2, end) infinite",
+                }}
+              >
+                鬼
+              </span>
+              <span
+                className="absolute bottom-8 right-10 text-5xl sm:text-7xl font-serif font-bold select-none"
+                style={{
+                  color: "rgba(220,38,38,0.82)",
+                  textShadow: "0 0 28px rgba(220,38,38,0.95)",
+                  animation: "hanakage-oni-kanji-flicker 0.15s steps(2, end) infinite",
+                }}
+              >
+                死
+              </span>
+              <span
+                className="absolute top-12 right-12 text-3xl sm:text-5xl font-serif font-bold select-none"
+                style={{
+                  color: "rgba(248,113,113,0.7)",
+                  textShadow: "0 0 20px rgba(239,68,68,0.9)",
+                  animation: "hanakage-oni-kanji-flicker 0.21s steps(2, end) infinite",
+                }}
+              >
+                呪
+              </span>
+            </>
+          )}
         </div>
       )}
 
-      {isDark && oniWarnFlash && !oniJumpscare && (
+      {isDark && oniWarnFlash && oniScarePhase === "idle" && (
         <div
           className="absolute inset-0 z-30 pointer-events-none"
           style={{
