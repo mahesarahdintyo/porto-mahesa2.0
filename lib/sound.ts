@@ -23,7 +23,19 @@ function getAudioContext(): AudioContext | null {
  * using Web Audio API without external audio files.
  */
 export function playZenSound(
-  type: "chime" | "wood" | "water" | "gong" | "paper" | "slash" | "shoji" | "bamboo" | "flame" | "matsuri" = "chime",
+  type:
+    | "chime"
+    | "wood"
+    | "water"
+    | "gong"
+    | "paper"
+    | "slash"
+    | "shoji"
+    | "bamboo"
+    | "flame"
+    | "matsuri"
+    | "jumpscare"
+    | "oniWarn" = "chime",
   isDark = false,
 ) {
   try {
@@ -148,6 +160,97 @@ export function playZenSound(
       gain.connect(ctx.destination)
       osc.start(now)
       osc.stop(now + 0.09)
+      return
+    }
+
+    if (type === "jumpscare") {
+      // Yūrei Guardian Oni awakening stinger: sub-bass slam + bowed tritone scrape + filtered shriek
+      const sub = ctx.createOscillator()
+      const subGain = ctx.createGain()
+      sub.type = "sine"
+      sub.frequency.setValueAtTime(105, now)
+      sub.frequency.exponentialRampToValueAtTime(24, now + 0.95)
+      subGain.gain.setValueAtTime(0.36, now)
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15)
+      sub.connect(subGain)
+      subGain.connect(ctx.destination)
+      sub.start(now)
+      sub.stop(now + 1.2)
+
+      // Dissonant metallic tritone scrape
+      ;[146.83, 207.65, 622.25].forEach((freq, i) => {
+        const osc = ctx.createOscillator()
+        const filter = ctx.createBiquadFilter()
+        const g = ctx.createGain()
+        osc.type = i === 2 ? "sawtooth" : "triangle"
+        osc.frequency.setValueAtTime(freq * 1.18, now)
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.85)
+        filter.type = "bandpass"
+        filter.frequency.setValueAtTime(900 + i * 450, now)
+        filter.frequency.exponentialRampToValueAtTime(280, now + 0.9)
+        filter.Q.value = 3.2
+        g.gain.setValueAtTime(0.0001, now)
+        g.gain.linearRampToValueAtTime(i === 2 ? 0.08 : 0.14, now + 0.025)
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.05)
+        osc.connect(filter)
+        filter.connect(g)
+        g.connect(ctx.destination)
+        osc.start(now)
+        osc.stop(now + 1.1)
+      })
+
+      // Short crimson static burst
+      const bufSize = Math.floor(ctx.sampleRate * 0.35)
+      const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate)
+      const data = noiseBuf.getChannelData(0)
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize)
+      }
+      const noise = ctx.createBufferSource()
+      noise.buffer = noiseBuf
+      const nFilter = ctx.createBiquadFilter()
+      nFilter.type = "bandpass"
+      nFilter.frequency.setValueAtTime(1400, now)
+      nFilter.Q.value = 1.4
+      const nGain = ctx.createGain()
+      nGain.gain.setValueAtTime(0.14, now)
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34)
+      noise.connect(nFilter)
+      nFilter.connect(nGain)
+      nGain.connect(ctx.destination)
+      noise.start(now)
+      return
+    }
+
+    if (type === "oniWarn") {
+      // Low guttural warning growl + hollow iron bell thud when Guardian Oni blocks the bell
+      const growl = ctx.createOscillator()
+      const growlFilter = ctx.createBiquadFilter()
+      const growlGain = ctx.createGain()
+      growl.type = "sawtooth"
+      growl.frequency.setValueAtTime(78, now)
+      growl.frequency.linearRampToValueAtTime(52, now + 0.38)
+      growlFilter.type = "lowpass"
+      growlFilter.frequency.setValueAtTime(360, now)
+      growlGain.gain.setValueAtTime(0.18, now)
+      growlGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42)
+      growl.connect(growlFilter)
+      growlFilter.connect(growlGain)
+      growlGain.connect(ctx.destination)
+      growl.start(now)
+      growl.stop(now + 0.45)
+
+      const thud = ctx.createOscillator()
+      const thudGain = ctx.createGain()
+      thud.type = "sine"
+      thud.frequency.setValueAtTime(160, now)
+      thud.frequency.exponentialRampToValueAtTime(45, now + 0.22)
+      thudGain.gain.setValueAtTime(0.22, now)
+      thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24)
+      thud.connect(thudGain)
+      thudGain.connect(ctx.destination)
+      thud.start(now)
+      thud.stop(now + 0.26)
       return
     }
 

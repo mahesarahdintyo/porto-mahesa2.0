@@ -48,6 +48,7 @@ const POSTER_TIMES: Record<"hanami" | "yurei", number> = {
 
 const OMAMORI_STORAGE_KEY = "hanakage_secret_omamori_v1"
 const MATSURI_BELL_TARGET = 20
+const ONI_BELL_TARGET = 20
 
 interface SubtitleCue {
   start: number
@@ -227,6 +228,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const [matsuriCineActive, setMatsuriCineActive] = useState(false)
   const [matsuriCineCaption, setMatsuriCineCaption] = useState<string | null>(null)
   const [matsuriFlash, setMatsuriFlash] = useState(false)
+  const [oniActive, setOniActive] = useState(false)
+  const [oniJumpscare, setOniJumpscare] = useState(false)
+  const [oniWarnFlash, setOniWarnFlash] = useState(false)
   const [omamoriUnlocked, setOmamoriUnlocked] = useState(false)
   const [omamoriUnlockedAt, setOmamoriUnlockedAt] = useState<string | null>(null)
   const [omamoriModalOpen, setOmamoriModalOpen] = useState(false)
@@ -245,6 +249,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const triggerMatsuriRef = useRef<(openCard?: boolean) => void>(() => {})
   const startMatsuriCineRef = useRef<() => void>(() => {})
   const skipMatsuriCineRef = useRef<() => void>(() => {})
+  const triggerOniAwakenRef = useRef<() => void>(() => {})
+  const calmOniRef = useRef<(reason?: string) => void>(() => {})
   const onWarpRef = useRef(onWarp)
   const cameraModeRef = useRef<"sanctuary" | "orb" | "walk">("sanctuary")
   const orbAwakenedRef = useRef(false)
@@ -252,12 +258,15 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
   const screenUnlockedOnceRef = useRef(false)
   const matsuriActiveRef = useRef(false)
   const matsuriCineActiveRef = useRef(false)
+  const oniActiveRef = useRef(false)
   const bellRingsRef = useRef(0)
   const cutsceneActiveRef = useRef(false)
   const setCameraModeRef = useRef<(m: "sanctuary" | "orb" | "walk") => void>(() => {})
   const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const omamoriTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const matsuriFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const oniJumpscareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const oniWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Persist last stepped position & look direction across camera switches and theme/graphics rebuilds
   const walkStateRef = useRef({
     x: 0.25,
@@ -355,6 +364,14 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       clearTimeout(matsuriFlashTimerRef.current)
       matsuriFlashTimerRef.current = null
     }
+    if (oniJumpscareTimerRef.current) {
+      clearTimeout(oniJumpscareTimerRef.current)
+      oniJumpscareTimerRef.current = null
+    }
+    if (oniWarnTimerRef.current) {
+      clearTimeout(oniWarnTimerRef.current)
+      oniWarnTimerRef.current = null
+    }
     setBellRings(0)
     bellRingsRef.current = 0
     setScreenRevealed(false)
@@ -368,6 +385,10 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
     matsuriCineActiveRef.current = false
     setMatsuriCineCaption(null)
     setMatsuriFlash(false)
+    setOniActive(false)
+    oniActiveRef.current = false
+    setOniJumpscare(false)
+    setOniWarnFlash(false)
     setOmamoriModalOpen(false)
     setOmamoriJustUnlocked(false)
     setLitLanternCount(0)
@@ -1405,6 +1426,285 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           rotSpeed: (Math.random() - 0.5) * 0.22,
         })
       }
+    }
+
+    // ── Tahap 3 (Yūrei 20× Bell Spam): Menacing Patrolling Guardian Oni & Camera Shake ──
+    const oniGroup = new THREE.Group()
+    oniGroup.visible = false
+    scene.add(oniGroup)
+    const oniBodyPivot = new THREE.Group()
+    oniGroup.add(oniBodyPivot)
+    let oniPresence = oniActiveRef.current && isDark ? 1 : 0
+    let oniPatrolAngle = -0.35 // Starts near the bell flank after jumpscare!
+    let oniPauseTimer = 0
+    let oniAggroAge = 99
+    let oniShakeAge = 99
+    let oniShakePower = 0
+    let oniLeftEyeMat: THREE.MeshBasicMaterial | null = null
+    let oniRightEyeMat: THREE.MeshBasicMaterial | null = null
+    let oniAuraRing: THREE.Mesh | null = null
+    let oniAuraMat: THREE.MeshBasicMaterial | null = null
+    let oniLight: THREE.PointLight | null = null
+    let oniRightArmPivot: THREE.Group | null = null
+    let oniLeftArmPivot: THREE.Group | null = null
+    const oniSkirtStrips: THREE.Mesh[] = []
+
+    if (isDark) {
+      // Procedural painted Shiro Oni face mask texture
+      const maskCanvas = document.createElement("canvas")
+      maskCanvas.width = 128
+      maskCanvas.height = 160
+      const mCtx = maskCanvas.getContext("2d")!
+      mCtx.clearRect(0, 0, 128, 160)
+      // Bone-ivory mask silhouette
+      const mGrad = mCtx.createRadialGradient(64, 72, 12, 64, 82, 76)
+      mGrad.addColorStop(0, "#f5ebe0")
+      mGrad.addColorStop(0.65, "#d8c7be")
+      mGrad.addColorStop(1, "#7a5e63")
+      mCtx.fillStyle = mGrad
+      mCtx.beginPath()
+      mCtx.moveTo(64, 14)
+      mCtx.quadraticCurveTo(116, 28, 112, 82)
+      mCtx.quadraticCurveTo(106, 138, 64, 150)
+      mCtx.quadraticCurveTo(22, 138, 16, 82)
+      mCtx.quadraticCurveTo(12, 28, 64, 14)
+      mCtx.closePath()
+      mCtx.fill()
+      // Crimson kabuki war markings
+      mCtx.strokeStyle = "#991b1b"
+      mCtx.lineWidth = 4
+      mCtx.beginPath()
+      mCtx.moveTo(28, 52)
+      mCtx.lineTo(54, 64)
+      mCtx.moveTo(100, 52)
+      mCtx.lineTo(74, 64)
+      mCtx.moveTo(26, 98)
+      mCtx.quadraticCurveTo(46, 88, 56, 102)
+      mCtx.moveTo(102, 98)
+      mCtx.quadraticCurveTo(82, 88, 72, 102)
+      mCtx.stroke()
+      // Sunken dark eye sockets
+      mCtx.fillStyle = "#160a0d"
+      mCtx.beginPath()
+      mCtx.ellipse(42, 70, 15, 10, -0.18, 0, Math.PI * 2)
+      mCtx.fill()
+      mCtx.beginPath()
+      mCtx.ellipse(86, 70, 15, 10, 0.18, 0, Math.PI * 2)
+      mCtx.fill()
+      // Snarling oni jaw & sharp fangs
+      mCtx.fillStyle = "#1b0a0e"
+      mCtx.beginPath()
+      mCtx.moveTo(32, 114)
+      mCtx.quadraticCurveTo(64, 104, 96, 114)
+      mCtx.quadraticCurveTo(90, 136, 64, 134)
+      mCtx.quadraticCurveTo(38, 136, 32, 114)
+      mCtx.closePath()
+      mCtx.fill()
+      mCtx.fillStyle = "#fef3c7"
+      ;[38, 52, 64, 76, 90].forEach((tx, idx) => {
+        const len = idx === 0 || idx === 4 ? 11 : 7
+        mCtx.beginPath()
+        mCtx.moveTo(tx - 5, 114)
+        mCtx.lineTo(tx, 114 + len)
+        mCtx.lineTo(tx + 5, 114)
+        mCtx.closePath()
+        mCtx.fill()
+      })
+      const maskTex = new THREE.CanvasTexture(maskCanvas)
+      maskTex.colorSpace = THREE.SRGBColorSpace
+      disposables.push(maskTex)
+
+      const oniRobeMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x1a0e18,
+          emissive: 0x3f0a12,
+          emissiveIntensity: 0.35,
+          roughness: 0.85,
+          metalness: 0.18,
+          side: THREE.DoubleSide,
+        })
+      )
+      const oniArmorMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x2b161e,
+          emissive: 0x5c0c14,
+          emissiveIntensity: 0.28,
+          roughness: 0.48,
+          metalness: 0.65,
+        })
+      )
+      const oniHornMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xe7d3ba,
+          emissive: 0x7f1d1d,
+          emissiveIntensity: 0.18,
+          roughness: 0.35,
+          metalness: 0.25,
+        })
+      )
+      const oniIronMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x1c191f,
+          roughness: 0.42,
+          metalness: 0.85,
+        })
+      )
+      const oniStudMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: 0x991b1b,
+          emissiveIntensity: 0.65,
+          roughness: 0.3,
+          metalness: 0.75,
+        })
+      )
+
+      // Broad menacing torso & layered cloak
+      const torso = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.42, 0.54, 1.38, 8)),
+        oniRobeMat
+      )
+      torso.position.y = 1.48
+      torso.castShadow = config.shadows
+      oniBodyPivot.add(torso)
+
+      // Jagged crimson-rimmed shoulder pauldrons
+      const pauldronGeo = trackGeo(new THREE.ConeGeometry(0.32, 0.42, 5))
+      ;[-1, 1].forEach((side) => {
+        const pld = new THREE.Mesh(pauldronGeo, oniArmorMat)
+        pld.position.set(side * 0.58, 2.02, 0)
+        pld.rotation.z = side * -1.05
+        oniBodyPivot.add(pld)
+      })
+
+      // Flared tattered kimono skirt strips that sway while patrolling
+      const stripGeo = trackGeo(new THREE.PlaneGeometry(0.34, 0.96))
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2
+        const strip = new THREE.Mesh(stripGeo, oniRobeMat)
+        strip.position.set(Math.cos(a) * 0.46, 0.52, Math.sin(a) * 0.46)
+        strip.rotation.y = -a + Math.PI / 2
+        strip.rotation.x = 0.22
+        oniBodyPivot.add(strip)
+        oniSkirtStrips.push(strip)
+      }
+
+      // Towering head + floating Shiro Oni painted mask + glowing crimson slit eyes + twin curved horns
+      const head = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.31, 14, 12)),
+        oniRobeMat
+      )
+      head.position.set(0, 2.46, 0)
+      oniBodyPivot.add(head)
+
+      const maskPlane = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(0.56, 0.68)),
+        trackMat(
+          new THREE.MeshBasicMaterial({
+            map: maskTex,
+            transparent: true,
+            alphaTest: 0.2,
+            side: THREE.DoubleSide,
+          })
+        )
+      )
+      maskPlane.position.set(0, 2.44, 0.31)
+      oniBodyPivot.add(maskPlane)
+
+      const eyeGeo = trackGeo(new THREE.SphereGeometry(0.052, 8, 8))
+      oniLeftEyeMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xff2238,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.95,
+        })
+      )
+      oniRightEyeMat = oniLeftEyeMat.clone()
+      trackMat(oniRightEyeMat)
+      const eyeL = new THREE.Mesh(eyeGeo, oniLeftEyeMat)
+      eyeL.scale.set(1.4, 0.6, 0.6)
+      eyeL.position.set(-0.1, 2.48, 0.34)
+      oniBodyPivot.add(eyeL)
+      const eyeR = new THREE.Mesh(eyeGeo, oniRightEyeMat)
+      eyeR.scale.set(1.4, 0.6, 0.6)
+      eyeR.position.set(0.1, 2.48, 0.34)
+      oniBodyPivot.add(eyeR)
+
+      // Twin fierce curved Oni horns
+      const hornGeo = trackGeo(new THREE.ConeGeometry(0.075, 0.48, 7))
+      ;[-1, 1].forEach((side) => {
+        const horn = new THREE.Mesh(hornGeo, oniHornMat)
+        horn.position.set(side * 0.22, 2.82, 0.14)
+        horn.rotation.z = side * -0.44
+        horn.rotation.x = 0.28
+        oniBodyPivot.add(horn)
+      })
+
+      // Left arm (swaying free)
+      oniLeftArmPivot = new THREE.Group()
+      oniLeftArmPivot.position.set(-0.56, 1.94, 0)
+      oniBodyPivot.add(oniLeftArmPivot)
+      const lArm = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.11, 0.09, 0.86, 6)),
+        oniArmorMat
+      )
+      lArm.position.y = -0.38
+      oniLeftArmPivot.add(lArm)
+
+      // Right arm wielding a heavy spiked iron Kanabō war club!
+      oniRightArmPivot = new THREE.Group()
+      oniRightArmPivot.position.set(0.58, 1.94, 0)
+      oniBodyPivot.add(oniRightArmPivot)
+      const rArm = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.11, 0.09, 0.84, 6)),
+        oniArmorMat
+      )
+      rArm.position.y = -0.36
+      oniRightArmPivot.add(rArm)
+
+      const clubGroup = new THREE.Group()
+      clubGroup.position.set(0.06, -0.74, 0.12)
+      clubGroup.rotation.x = -1.12
+      oniRightArmPivot.add(clubGroup)
+      const clubBody = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.11, 0.055, 1.65, 8)),
+        oniIronMat
+      )
+      clubBody.position.y = 0.62
+      clubGroup.add(clubBody)
+      const studGeo = trackGeo(new THREE.OctahedronGeometry(0.055, 0))
+      for (let r = 0; r < 3; r++) {
+        for (let s = 0; s < 4; s++) {
+          const sa = (s / 4) * Math.PI * 2 + r * 0.4
+          const stud = new THREE.Mesh(studGeo, oniStudMat)
+          stud.position.set(Math.cos(sa) * 0.115, 0.72 + r * 0.24, Math.sin(sa) * 0.115)
+          clubGroup.add(stud)
+        }
+      }
+
+      // Ground crimson sealing ring & dramatic red aura light following the Oni
+      oniAuraMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+      oniAuraRing = new THREE.Mesh(
+        trackGeo(new THREE.RingGeometry(0.68, 1.05, 32)),
+        oniAuraMat
+      )
+      oniAuraRing.rotation.x = -Math.PI / 2
+      oniAuraRing.position.y = 0.06
+      oniGroup.add(oniAuraRing)
+
+      oniLight = new THREE.PointLight(0xdc2626, 0, 9.5, 1.6)
+      oniLight.position.set(0, 1.75, 0.4)
+      oniGroup.add(oniLight)
     }
 
     // ── Step 1: Lightweight Shrine Courtyard Architecture (Shared Materials & InstancedMesh) ──
@@ -4453,6 +4753,40 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
       if (matsuriCineAge >= 0) finishMatsuriCine()
     }
 
+    // Tahap 3: Awaken Yūrei jumpscare + summon patrolling Guardian Oni around the Suzu bell
+    triggerOniAwakenRef.current = () => {
+      if (!isDark) return
+      stopIntroRef.current()
+      setCodexOpen(false)
+      setShortcutsOpen(false)
+      oniActiveRef.current = true
+      setOniActive(true)
+      oniPatrolAngle = -0.35 // Appears right by the bell perimeter!
+      oniPauseTimer = 1.6
+      oniAggroAge = 0
+      oniShakeAge = 0
+      oniShakePower = 0.32
+      playZenSound("jumpscare", true)
+      setOniJumpscare(true)
+      if (oniJumpscareTimerRef.current) clearTimeout(oniJumpscareTimerRef.current)
+      oniJumpscareTimerRef.current = setTimeout(() => {
+        setOniJumpscare(false)
+        oniJumpscareTimerRef.current = null
+      }, 1150)
+      setOrbHint("鬼 You woke the Guardian Oni! Ring the bell when it walks away, light 6/6 lanterns, or click 鎮 Calm Oni.")
+      setTimeout(() => setOrbHint(null), 4500)
+    }
+
+    calmOniRef.current = (reason?: string) => {
+      if (!oniActiveRef.current) return
+      oniActiveRef.current = false
+      setOniActive(false)
+      setOniWarnFlash(false)
+      playZenSound("gong", true)
+      setOrbHint(reason || "The Guardian Oni sinks back into the mist. The bell is free.")
+      setTimeout(() => setOrbHint(null), 3200)
+    }
+
     const onPointerDown = (e: PointerEvent) => {
       if (matsuriCineActiveRef.current) return
       updateNdc(e)
@@ -4465,6 +4799,27 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
 
       // Check Bell click first — every 5 rings smoothly reveals & auto-plays (or hides) the video screen!
       if (raycaster.intersectObject(bellMesh, false).length > 0) {
+        // Tahap 3: Guardian Oni intercepts bell clicks whenever patrolling close to the Suzu bell!
+        if (isDark && oniActiveRef.current) {
+          const oniDistToBell = Math.hypot(oniGroup.position.x - 2.92, oniGroup.position.z - -1.55)
+          if (oniDistToBell < 5.2) {
+            oniAggroAge = 0
+            oniPauseTimer = Math.max(oniPauseTimer, 1.35)
+            oniShakeAge = 0
+            oniShakePower = 0.2
+            playZenSound("oniWarn", true)
+            setOniWarnFlash(true)
+            if (oniWarnTimerRef.current) clearTimeout(oniWarnTimerRef.current)
+            oniWarnTimerRef.current = setTimeout(() => {
+              setOniWarnFlash(false)
+              oniWarnTimerRef.current = null
+            }, 420)
+            setOrbHint("鬼 The Guardian Oni blocks the bell! Wait until it patrols away or calm it (6/6 lanterns / 鎮).")
+            setTimeout(() => setOrbHint(null), 2600)
+            return
+          }
+        }
+
         const nextTotal = bellRingsRef.current + 1
         bellRingsRef.current = nextTotal
         setBellRings(nextTotal)
@@ -4492,6 +4847,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           // Tahap 2: 20× Hanami bell blessing launches the 3-act Sakura Matsuri cinematic, THEN reveals the Collected Charm!
           if (!isDark && nextTotal === MATSURI_BELL_TARGET) {
             startMatsuriCineRef.current()
+          } else if (isDark && nextTotal === ONI_BELL_TARGET) {
+            // Tahap 3: 20× Yūrei bell spam triggers jumpscare + patrolling Guardian Oni!
+            triggerOniAwakenRef.current()
           } else {
             playZenSound(isDark ? "gong" : "chime", isDark)
             if (nextShow && isFirstUnlock) {
@@ -4502,6 +4860,8 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
               }, 340)
             } else if (!isDark && !matsuriActiveRef.current && nextTotal === 15) {
               setOrbHint("🌸 The sakura wind stirs... Ring 5 more times!")
+            } else if (isDark && !oniActiveRef.current && nextTotal === 15) {
+              setOrbHint("鬼 Something cold stirs in the mist... Ring 5 more times.")
             } else if (nextShow) {
               setOrbHint("Video screen revealed · Click screen or right shortcuts to play")
             } else {
@@ -4515,7 +4875,9 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           const matsuriHint =
             !isDark && !matsuriActiveRef.current && nextTotal > 15 && nextTotal < MATSURI_BELL_TARGET
               ? ` · ${MATSURI_BELL_TARGET - nextTotal} more for Sakura blessing!`
-              : ""
+              : isDark && !oniActiveRef.current && nextTotal > 15 && nextTotal < ONI_BELL_TARGET
+                ? ` · ${ONI_BELL_TARGET - nextTotal} more…`
+                : ""
           setOrbHint(
             screenRevealedRef.current
               ? `🔔 ${cycle}/5 · Ring ${5 - cycle} more to hide screen${matsuriHint}`
@@ -4883,9 +5245,13 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           if (now - lastLanternSoundAt > 140) {
             lastLanternSoundAt = now
             if (awakenedTotal === reactiveLanterns.length) {
-              playZenSound(isDark ? "gong" : "chime", isDark)
-              setOrbHint("All 6 Sanctuary Lanterns awakened! ✨")
-              setTimeout(() => setOrbHint(null), 2600)
+              if (isDark && oniActiveRef.current) {
+                calmOniRef.current("All 6 lanterns awakened — the Guardian Oni returns to slumber.")
+              } else {
+                playZenSound(isDark ? "gong" : "chime", isDark)
+                setOrbHint("All 6 Sanctuary Lanterns awakened! ✨")
+                setTimeout(() => setOrbHint(null), 2600)
+              }
             } else {
               playZenSound("chime", isDark)
             }
@@ -5237,6 +5603,88 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           camTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta)
         )
         camera.lookAt(camTarget)
+      }
+
+      // ── Tahap 3: Yūrei Guardian Oni Patrol, Stride, Aggro Gaze & Camera Shake ──
+      if (isDark) {
+        if (oniShakeAge < 1.05) {
+          oniShakeAge += dt
+          const decay = Math.max(0, 1 - oniShakeAge / 1.05)
+          const mag = oniShakePower * decay * decay
+          camera.position.x += (Math.random() - 0.5) * mag
+          camera.position.y += (Math.random() - 0.5) * mag
+          camera.position.z += (Math.random() - 0.5) * mag * 0.5
+        }
+
+        const targetOni = oniActiveRef.current ? 1 : 0
+        oniPresence += (targetOni - oniPresence) * (targetOni === 1 ? 0.06 : 0.04)
+        if (Math.abs(targetOni - oniPresence) < 0.004) oniPresence = targetOni
+
+        if (oniPresence > 0.01) {
+          oniGroup.visible = true
+          // Advance patrol orbit around the shrine perimeter (pausing briefly when watching the bell)
+          let strideSpeed = 0
+          if (oniPauseTimer > 0) {
+            oniPauseTimer -= dt
+          } else {
+            oniPatrolAngle += dt * 0.58
+            strideSpeed = 1
+            // Pause briefly when approaching the Suzu bell sector
+            if (Math.abs(Math.sin(oniPatrolAngle + 0.35)) < 0.012) {
+              oniPauseTimer = 0.9
+            }
+          }
+          const patrolR = 4.45
+          const ox = Math.cos(oniPatrolAngle) * patrolR
+          const oz = Math.sin(oniPatrolAngle) * patrolR - 0.45
+          const sinkY = (1 - oniPresence) * -2.2
+          oniGroup.position.set(ox, sinkY, oz)
+
+          // Turn to face walk tangent, or snap menacingly toward camera when aggroed
+          if (oniAggroAge < 1.8) {
+            oniAggroAge += dt
+            const lookAng = Math.atan2(camera.position.x - ox, camera.position.z - oz)
+            oniGroup.rotation.y += (lookAng - oniGroup.rotation.y) * 0.14
+          } else {
+            const tx = -Math.sin(oniPatrolAngle)
+            const tz = Math.cos(oniPatrolAngle)
+            const moveAng = Math.atan2(tx, tz)
+            const diff = Math.atan2(Math.sin(moveAng - oniGroup.rotation.y), Math.cos(moveAng - oniGroup.rotation.y))
+            oniGroup.rotation.y += diff * 0.09
+          }
+
+          // Heavy menacing gait bob & swaying tattered robes / spiked Kanabō
+          const gait = Math.sin(elapsed * 4.8)
+          oniBodyPivot.position.y = strideSpeed * Math.abs(gait) * 0.1
+          oniBodyPivot.rotation.z = strideSpeed * Math.sin(elapsed * 2.4) * 0.055
+          if (oniRightArmPivot) {
+            oniRightArmPivot.rotation.x =
+              oniAggroAge < 1.0
+                ? -0.85 + Math.sin(oniAggroAge * 14) * 0.18
+                : strideSpeed * gait * 0.24 - 0.15
+          }
+          if (oniLeftArmPivot) {
+            oniLeftArmPivot.rotation.x = strideSpeed * -gait * 0.28
+          }
+          for (let i = 0; i < oniSkirtStrips.length; i++) {
+            oniSkirtStrips[i].rotation.x = 0.22 + Math.sin(elapsed * 3.6 + i) * 0.12
+          }
+
+          const eyeFlare = oniAggroAge < 1.2 ? 1.0 : 0.72 + Math.sin(elapsed * 4.2) * 0.22
+          if (oniLeftEyeMat) oniLeftEyeMat.opacity = oniPresence * eyeFlare
+          if (oniRightEyeMat) oniRightEyeMat.opacity = oniPresence * eyeFlare
+          if (oniAuraMat && oniAuraRing) {
+            oniAuraMat.opacity = oniPresence * (0.42 + Math.sin(elapsed * 3.0) * 0.16)
+            const aScale = 0.92 + Math.sin(elapsed * 2.4) * 0.14 + (oniAggroAge < 1.0 ? 0.35 : 0)
+            oniAuraRing.scale.setScalar(aScale)
+          }
+          if (oniLight) {
+            oniLight.intensity = oniPresence * (oniAggroAge < 1.0 ? 18 : 10.5)
+          }
+        } else {
+          oniGroup.visible = false
+          if (oniLight) oniLight.intensity = 0
+        }
       } else if (cameraModeRef.current === "walk" && !cutsceneActiveRef.current && !drainingFinal) {
         walkYaw += (walkYawTarget - walkYaw) * 0.14
         walkPitch += (walkPitchTarget - walkPitch) * 0.14
@@ -5274,6 +5722,88 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           camTarget.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta)
         )
         camera.lookAt(camTarget)
+      }
+
+      // ── Tahap 3: Yūrei Guardian Oni Patrol, Stride, Aggro Gaze & Camera Shake ──
+      if (isDark) {
+        if (oniShakeAge < 1.05) {
+          oniShakeAge += dt
+          const decay = Math.max(0, 1 - oniShakeAge / 1.05)
+          const mag = oniShakePower * decay * decay
+          camera.position.x += (Math.random() - 0.5) * mag
+          camera.position.y += (Math.random() - 0.5) * mag
+          camera.position.z += (Math.random() - 0.5) * mag * 0.5
+        }
+
+        const targetOni = oniActiveRef.current ? 1 : 0
+        oniPresence += (targetOni - oniPresence) * (targetOni === 1 ? 0.06 : 0.04)
+        if (Math.abs(targetOni - oniPresence) < 0.004) oniPresence = targetOni
+
+        if (oniPresence > 0.01) {
+          oniGroup.visible = true
+          // Advance patrol orbit around the shrine perimeter (pausing briefly when watching the bell)
+          let strideSpeed = 0
+          if (oniPauseTimer > 0) {
+            oniPauseTimer -= dt
+          } else {
+            oniPatrolAngle += dt * 0.58
+            strideSpeed = 1
+            // Pause briefly when approaching the Suzu bell sector
+            if (Math.abs(Math.sin(oniPatrolAngle + 0.35)) < 0.012) {
+              oniPauseTimer = 0.9
+            }
+          }
+          const patrolR = 4.45
+          const ox = Math.cos(oniPatrolAngle) * patrolR
+          const oz = Math.sin(oniPatrolAngle) * patrolR - 0.45
+          const sinkY = (1 - oniPresence) * -2.2
+          oniGroup.position.set(ox, sinkY, oz)
+
+          // Turn to face walk tangent, or snap menacingly toward camera when aggroed
+          if (oniAggroAge < 1.8) {
+            oniAggroAge += dt
+            const lookAng = Math.atan2(camera.position.x - ox, camera.position.z - oz)
+            oniGroup.rotation.y += (lookAng - oniGroup.rotation.y) * 0.14
+          } else {
+            const tx = -Math.sin(oniPatrolAngle)
+            const tz = Math.cos(oniPatrolAngle)
+            const moveAng = Math.atan2(tx, tz)
+            const diff = Math.atan2(Math.sin(moveAng - oniGroup.rotation.y), Math.cos(moveAng - oniGroup.rotation.y))
+            oniGroup.rotation.y += diff * 0.09
+          }
+
+          // Heavy menacing gait bob & swaying tattered robes / spiked Kanabō
+          const gait = Math.sin(elapsed * 4.8)
+          oniBodyPivot.position.y = strideSpeed * Math.abs(gait) * 0.1
+          oniBodyPivot.rotation.z = strideSpeed * Math.sin(elapsed * 2.4) * 0.055
+          if (oniRightArmPivot) {
+            oniRightArmPivot.rotation.x =
+              oniAggroAge < 1.0
+                ? -0.85 + Math.sin(oniAggroAge * 14) * 0.18
+                : strideSpeed * gait * 0.24 - 0.15
+          }
+          if (oniLeftArmPivot) {
+            oniLeftArmPivot.rotation.x = strideSpeed * -gait * 0.28
+          }
+          for (let i = 0; i < oniSkirtStrips.length; i++) {
+            oniSkirtStrips[i].rotation.x = 0.22 + Math.sin(elapsed * 3.6 + i) * 0.12
+          }
+
+          const eyeFlare = oniAggroAge < 1.2 ? 1.0 : 0.72 + Math.sin(elapsed * 4.2) * 0.22
+          if (oniLeftEyeMat) oniLeftEyeMat.opacity = oniPresence * eyeFlare
+          if (oniRightEyeMat) oniRightEyeMat.opacity = oniPresence * eyeFlare
+          if (oniAuraMat && oniAuraRing) {
+            oniAuraMat.opacity = oniPresence * (0.42 + Math.sin(elapsed * 3.0) * 0.16)
+            const aScale = 0.92 + Math.sin(elapsed * 2.4) * 0.14 + (oniAggroAge < 1.0 ? 0.35 : 0)
+            oniAuraRing.scale.setScalar(aScale)
+          }
+          if (oniLight) {
+            oniLight.intensity = oniPresence * (oniAggroAge < 1.0 ? 18 : 10.5)
+          }
+        } else {
+          oniGroup.visible = false
+          if (oniLight) oniLight.intensity = 0
+        }
       }
 
       // Animate gentle wind sway on trees/bamboo & low mist drift in dark mode
@@ -5377,7 +5907,16 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
         clearTimeout(matsuriFlashTimerRef.current)
         matsuriFlashTimerRef.current = null
       }
+      if (oniJumpscareTimerRef.current) {
+        clearTimeout(oniJumpscareTimerRef.current)
+        oniJumpscareTimerRef.current = null
+      }
+      if (oniWarnTimerRef.current) {
+        clearTimeout(oniWarnTimerRef.current)
+        oniWarnTimerRef.current = null
+      }
       matsuriCineActiveRef.current = false
+      oniActiveRef.current = false
       renderer.domElement.removeEventListener("pointerdown", onPointerDown)
       window.removeEventListener("pointermove", onPointerMove)
       window.removeEventListener("pointerup", onPointerUp)
@@ -5646,6 +6185,24 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
           >
             <Sparkles className="w-3 h-3" />
             <span>桜守</span>
+          </button>
+        )}
+
+        {isDark && oniActive && (
+          <button
+            type="button"
+            onClick={() => calmOniRef.current()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10px] font-mono font-bold backdrop-blur-md transition-transform hover:scale-105 cursor-pointer animate-pulse"
+            style={{
+              borderColor: "#ef4444",
+              background: "rgba(127, 29, 29, 0.72)",
+              color: "#fecaca",
+              boxShadow: "0 0 16px rgba(239,68,68,0.45)",
+            }}
+            title="Seal and appease the patrolling Guardian Oni"
+          >
+            <span>鎮</span>
+            <span className="hidden sm:inline">Calm Oni</span>
           </button>
         )}
 
@@ -6111,6 +6668,51 @@ export function SanctuaryHome3D({ onWarp }: SanctuaryHome3DProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Tahap 3: Yūrei 20× Jumpscare Flash (Shiro Oni Mask + Crimson Glitch) & Warning Vignette ── */}
+      {isDark && oniJumpscare && (
+        <div
+          className="absolute inset-0 z-40 flex flex-col items-center justify-center pointer-events-none overflow-hidden"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(153,27,27,0.72) 0%, rgba(16,4,8,0.96) 72%)",
+            animation: "hanakage-chamber-enter 0.08s ease-out both",
+          }}
+        >
+          <img
+            src="/images/gate/shiro-oni-gate.png"
+            alt="Guardian Oni"
+            className="w-[min(78vw,460px)] h-auto object-contain select-none"
+            style={{
+              filter:
+                "contrast(1.38) brightness(1.08) drop-shadow(0 0 42px rgba(239,68,68,0.9)) drop-shadow(8px 0 0 rgba(220,38,38,0.65)) drop-shadow(-6px 0 0 rgba(56,189,248,0.35))",
+              transform: "scale(1.14)",
+              transition: "transform 0.9s cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          />
+          <p
+            className="mt-2 px-4 py-1.5 rounded-full border text-xs sm:text-sm font-mono font-bold uppercase tracking-[0.28em]"
+            style={{
+              borderColor: "rgba(248,113,113,0.7)",
+              background: "rgba(18,4,8,0.88)",
+              color: "#fecaca",
+              textShadow: "0 0 18px rgba(239,68,68,0.95)",
+            }}
+          >
+            鬼 · You Woke the Guardian
+          </p>
+        </div>
+      )}
+
+      {isDark && oniWarnFlash && !oniJumpscare && (
+        <div
+          className="absolute inset-0 z-30 pointer-events-none"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(239,68,68,0) 35%, rgba(185,28,28,0.58) 100%)",
+          }}
+        />
       )}
 
       {/* ── Hanami Sakura Matsuri 3-Act Cinematic Letterbox & Caption Overlay ── */}
